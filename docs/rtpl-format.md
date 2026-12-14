@@ -41,6 +41,7 @@ Evidens (REA, sha256 `df57117f…` för jvs01.dll):
 - Ett träd av `{ … }`. Varje nod består av kommaseparerade positionsfält.
 - Därefter kommer ev. barnnoder direkt efter sista fältet, utan komma.
 - Radbrytningar är bara blanktecken. Jeeves skriver geometrin på en rad och typsnittet på nästa. Behåll det vid skrivning.
+- **LF räcker som radslut.** Jeeves skriver CRLF, men läsaren i jvs01.dll klarar båda: mellan noder hoppar den över allt fram till nästa `{` eller `}`, heltal tolkas med CRT-funktionen som hoppar över inledande blanktecken, och kopians namn trimmas på både `\r` och `\n` i slutet. Ingen sträng eller Y/N-flagga står direkt efter en radbrytning. **[kod]**
 - Strängar med komma citeras: `"Egna företaget, best header"`. Fältvärden får **inte** innehålla `{` eller `}`. Felmeddelandet "Fixed text must not contain any of {}" visar att `{` och `}` inte kan escapas. **[kod]**
 - **Citattecken kan inte lagras.** Läsaren i jvs01.dll (FUN_18006d630) behandlar varje `"` som en växel för citerat läge och tar bort den. Det gäller var som helst i värdet, inte bara i början. `""` blir alltså ingenting, och ett ensamt `"` gör att följande komman räknas in i värdet tills nästa `"`. Inom citat avslutar varken `,`, `{`, `}` eller radbrytning värdet. Utanför citat avslutar bara `,`, `{` och `}`. **[kod]**
 - Ett strängvärde får vara högst 1 022 tecken. Längre värden loggas som "String buffer overflow attempt detected, string truncated" och inläsningen misslyckas. **[kod]**
@@ -82,7 +83,7 @@ Versionen är första värdet. Värden i drift: 23 (887 mallar), 25 (185) och 26
 | 11 | YResolution | 0 | |
 | 12 | PrinterTTOption | 0 | används inte längre |
 | 13 | (föråldrat) | tomt | **[kod]** läses och kastas; skrivaren skriver alltid tomt |
-| 14 | CopyQuestion | 1 | v > 14. **[kod]** Visar Windows utskriftsdialog vid utskrift; avbryts den avbryts utskriften. Med 0 används skrivaren direkt. [antag] dialogens "Show print dlg when printing" |
+| 14 | CopyQuestion | 1 | v > 14. **[kod]** Visar Windows utskriftsdialog vid utskrift; avbryts den avbryts utskriften. Med 0 används skrivaren direkt. **[kod]** Kryssrutan med kontroll-id 106 i mallens inställningsdialog: dialogen sätter den från värdet när den öppnas, och OK-hanteraren läser den med IsDlgButtonChecked och sparar den i mallobjektet (TTemplate+0x23AF, samma byte som läsaren fyller i). |
 | 15 | ShowGrid | 0/1 | v > 18 |
 | 16 | GridSize | 14 | v > 18 |
 | 17 | (föråldrat) | 0 | **[kod]** läses och kastas; skrivaren skriver konstant `0` |
@@ -137,7 +138,7 @@ Två fönster med samma namn i en ram ger "A box with this m_name already exists
 | 28 | Scaling (0/1) | Skalning |
 | 29 | UserPageBreak (0/1) | Generera sidbrytning **[kod+dialog]**: ny sida om fönstret inte står överst på sidan |
 | 30 | PaintOff | **[kod]** layouttillstånd som räknas om vid inläsning för skrollfönster, ingen inställning |
-| 31 | Level | Nivå 0–7 **[kod]** från rapportprogrammets fönsterbeskrivning, visas som prickar i fönstrets namnlist. [antag] datanivå |
+| 31 | Level | Nivå 0–7 **[kod]**: numret på den rapportnivå (`ZLevel` i JvsSvr.dll) som fönstrets ram hör till, alltså den select-nivå i rapportprogrammet som fönstret hämtar data från. Samma värde loggas som "Level=" i `ZLevel.InitScan`. Visas som prickar i fönstrets namnlist. |
 | 32 | NewPage Y/N | **[kod+dialog]** "New page": när ramen med fönstret skrivs ut startar först en ny sida |
 | 33 | Invisible Y/N | Osynligt |
 
@@ -254,6 +255,8 @@ Jeeves läsare tål dessa, så parsern gör det också och rapporterar dem som v
 | Vid sparning anropas `Jeeves_SiteRep_RTPL_Ver_Proc @c_ReportName, @c_TemplateName, @c_IntrnCoNO` om proceduren finns. Den lägger förmodligen historiken i `rtpl_ver`. | **[kod]** anrop, [antag] vad proceduren gör |
 | Mallgenerering från rapportprogrammet (`FromFrameToPrtMallGenerate` → `ZReportTemplate.GenerateWindow`/`GenerateField`): fält med taggen `HideWhenCreateRepTempl` tas inte med. Varje tabell får ett `NoName`-fält (§7). Pseudotabellerna `prompt_<tabell>` och `_string` byggs i samma steg (`ZFrameField.InitScan`). | **[kod]** |
 | `GenerateField` tar namn, tabell, ledtext och fem heltal. Loggraden är "GenerateField ( namn, tabell, ledtext, a, b, len=c, d, e". `NoName` skickas med 1, 0, 0, 0, 0. Rapportmotorn lägger dem i en post (namn, tabell, ledtext på 0x00–0x10, a–e som int på 0x18–0x28) som jvs01.dll läser när fältet skapas (FTMMESSAGE 2 → TField-konstruktorn FUN_18001ccf0). | **[kod]** |
+| `GenerateWindow(namn, ledtext, ScrollType, NewPage, x, y, w, h, Level)`: loggraden visar bara namnet och ScrollType. jvs01 lägger värdena i fönstret (FTMMESSAGE 1 → FUN_180007520). x och w räknas i fjärdedels tecken, y och h i åttondels rader, som för fälten. Level hämtas från fönstrets rapportnivå. | **[kod]** |
+| **Dialogtexter.** Dialogerna i jvs01.dll har engelska texter. Värdprogrammet byter ut dem vid körning via exporten `SETITEMTEXTS(hWnd, id, text)`. Texterna hämtas av JvsSvr (`ZReportTemplate.GetItemTextsPhase2`, "got nil resource handle") ur en resursmodul. Serverns `LANG.DEF` anger en sådan per språk (`LangTemplN`, för svenska `JVS01SE.DLL`), men filen finns inte i de installationer vi har tillgång till. Etiketterna i editorn är därför egna översättningar av de engelska. | **[kod]** export och anrop, **[data]** LANG.DEF, [antag] att resursmodulen är `LangTemplN` |
 | Heltalen i `GenerateField`, som jvs01 tolkar dem: **a** = FieldType (§7). **b** = LeftJustification (Y om b ≠ 0). **c** = längd i fjärdedels tecken: längden blir \|c\|/4, och ett negativt c nollställer en intern flagga (TField+0x9B) som inte sparas i mallen. **d** = kolumn i fjärdedels tecken: x = fönstrets x + d · medelteckenbredd / 4. **e** = rad i åttondels rader: y = fönstrets y + e · (teckenhöjd + radavstånd) / 8. Teckenmåtten kommer från fältets typsnitt (GetTextMetrics). Övriga flaggor börjar som N, och Invisible blir Y om kopian är markerad för det (TCopy+0x23A7). | **[kod]** |
 | Ramar i rapportprogrammet har egna taggar som styr sidbrytning och utskrift: `newprintdocument`, `restartpagenocount`, `noprint`, `headeronnewpage`, `headeronstartofbody`, `noheader`, `newpage`, `outonpageoverflow`, `outonbreak`, `repeatonpageoverflow`, `createnewframe`. Taggarna ligger i rapportprogrammets definition, inte i mallen. | **[kod]** |
 | Sidbrytningsfönstren heter `_PageBreak_Header`/`_PageBreak_Footer`. Ramen `Frame_pgmrub`/`_pgmrub` (programrubriken) hanteras särskilt, intill villkoret "PageNumber < 2". `Frame_Page_Frame` är sidramen. | **[kod]** strängar, [antag] att rubriken bara skrivs på sida 1 |
@@ -299,7 +302,4 @@ Två ramar med samma namn i en kopia förekommer inte i korpusen. jvs01 skulle b
 
 ## 12. Kvar att reda ut
 
-- Exakt vilken datanivå fönstrets Level motsvarar i rapportprogrammet.
-- Att CopyQuestion är just dialogkontroll 106 (OK-hanteraren ej spårad).
-- Svenska dialogtexter: etiketterna ovan är översättningar av de engelska; svensk språkresurs ej hittad.
-- Om jvs01.dll läser mallar med bara LF som radslut. Skrivaren använder CRLF, korpusexporten har bara LF, och läsaren hoppar inte över blanktecken generellt (FUN_18000fdf0 läser tecken för tecken). Editorn skriver LF.
+Inga öppna frågor just nu. De senast lösta (Level, CopyQuestion, dialogtexterna, LF-radslut och heltalen i GenerateField/GenerateWindow) står i §2, §3, §6 och §11.
