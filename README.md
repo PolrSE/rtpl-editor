@@ -18,14 +18,17 @@ Verktyget är inte en produkt från eller kopplat till Jeeves. Formatet är besk
    - `Ctrl+D` duplicerar och `Delete` tar bort.
    - Flera objekt markerar du med `Ctrl`-klick (i ytan eller trädet), genom att dra en ruta på tom yta eller med `Ctrl+A` (alla av samma slag i samma fönster eller ram). Rutan väljer fält i första hand, annars fönster, annars ramar.
    - Med flera markerade justerar och fördelar du med knapparna i verktygsraden, mot det först markerade objektet (tjockare ram). Samma bredd, höjd och storlek finns i egenskapspanelen. Flytta och ta bort gäller alla markerade.
-4. Trädet döljer osynliga fönster och fält, och fälten i osynliga fönster. Kryssa i **Visa gömda** för att se dem; siffran visar hur många som är dolda.
-5. Egenskapspanelen använder hjälpens begrepp: Längd, Undertryck vid noll, Klipp text, Skrolltyp, Offset och så vidare. Ändrade värden markeras. Värden som Jeeves sätter själv, eller vars betydelse inte är helt verifierad, ligger under **Avancerat**.
+4. Strukturträdet är hopfällt från början och visar bara ramarna. Klickar du på ett objekt, i trädet eller på sidan, fälls vägen dit ut. Pilen framför en ram eller ett fönster fäller ut och ihop utan att markera, och **Fäll ihop** stänger allt. Håll muspekaren över ikonen för att se vad objektet är. Trädet döljer osynliga fönster och fält, och fälten i osynliga fönster. Kryssa i **Visa gömda** för att se dem; siffran visar hur många som är dolda.
+5. Egenskapspanelen använder hjälpens begrepp: Längd, Undertryck vid noll, Klipp text, Skrolltyp, Offset och så vidare. Klicka på **(?)** vid en egenskap för en förklaring. Ändrade värden markeras. Värden som Jeeves sätter själv, eller vars betydelse inte är helt verifierad, ligger under **Avancerat**.
 6. Hämta ut mallen igen under **Spara**, på något av tre sätt:
    - **Kopiera mall**.
    - **Ladda ner**.
    - **SQL…**: en `UPDATE` i en transaktion som slutar med `ROLLBACK` tills du själv byter till `COMMIT`.
 
 ### Arbeta snabbt
+
+Sidopanelerna kan göras bredare eller smalare genom att dra i kanten. Dubbelklick på kanten återställer bredden.
+
 
 Tryck `?` i editorn för hela listan med kortkommandon.
 

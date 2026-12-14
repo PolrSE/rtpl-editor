@@ -55,10 +55,23 @@
   .list .item { cursor: default; color: var(--muted); }
   .list select, .list input[type=number] { margin-left: auto; padding: 1px 4px; border: 1px solid var(--line2); border-radius: 4px; }
 
-  main { display: grid; grid-template-columns: 260px minmax(0, 1fr) 300px; min-height: 0; }
-  aside { background: var(--panel); min-height: 0; display: flex; flex-direction: column; }
+  main { display: grid; grid-template-columns: var(--lw, 260px) minmax(0, 1fr) var(--rw, 300px); min-height: 0; }
+  aside { background: var(--panel); min-height: 0; display: flex; flex-direction: column; position: relative; }
+  .split { position: absolute; top: 0; bottom: 0; width: 7px; cursor: col-resize; z-index: 5; touch-action: none; }
+  aside.left .split { right: -4px; } aside.right .split { left: -4px; }
+  .split:hover, .split.on { background: var(--accent-soft); }
+  #tree .tw { width: 14px; height: 14px; flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 3px; }
+  #tree .tw[data-tw]:hover { background: var(--line2); }
+  #tree .tw svg.i { width: 12px; height: 12px; transition: transform .12s; }
+  #tree .tw.open svg.i { transform: rotate(90deg); }
+  #tree .ic, .props .head .ic { display: inline-flex; }
+  .help { width: 15px; height: 15px; min-width: 0; padding: 0; margin-left: 4px; border-radius: 50%; border: 1px solid var(--line2); background: transparent; color: var(--faint); font: 600 10px/13px "Segoe UI", sans-serif; cursor: pointer; vertical-align: 1px; flex: none; }
+  .help::before { content: "?"; }
+  .help:hover { color: var(--accent); border-color: var(--accent); }
+  #helpTip { position: fixed; z-index: 50; background: var(--panel); border: 1px solid var(--line2); border-radius: 6px; padding: 8px 10px; font: 12px/1.45 "Segoe UI", sans-serif; box-shadow: 0 6px 20px rgba(0,0,0,.15); }
   aside.left { border-right: 1px solid var(--line); }
-  aside.right { border-left: 1px solid var(--line); overflow: auto; }
+  aside.right { border-left: 1px solid var(--line); }
+  aside.right > #props { flex: 1; overflow: auto; min-height: 0; }
 
   /* vänsterpanel */
   .ltabs { padding: 8px 10px 6px; }
@@ -76,8 +89,8 @@
   #tree svg.i { width: 14px; height: 14px; color: var(--faint); }
   #tree div.sel svg.i { color: var(--accent); }
   #tree .k-frame { font-weight: 600; margin-top: 4px; }
-  #tree .k-window { padding-left: 16px; }
-  #tree .k-field { padding-left: 30px; }
+  #tree .k-window { padding-left: 18px; }
+  #tree .k-field { padding-left: 36px; }
   #tree .inv { opacity: .5; }
   #tree .tag { color: var(--faint); overflow: hidden; text-overflow: ellipsis; }
   #warnPane { flex: 1; overflow: auto; padding: 4px 12px; font-size: 12.5px; }
@@ -243,12 +256,13 @@
     <div class="ltabs"><div class="seg"><button data-pane="tree" class="on">Struktur</button><button data-pane="warn">Varningar<span id="warnCount"></span></button></div></div>
     <div id="treePane" style="display:flex;flex-direction:column;min-height:0;flex:1">
       <div class="lbox"><label class="searchbox"><span data-i="search"></span><input type="text" id="search" placeholder="Sök term, tabell, text"></label></div>
-      <div class="lbox"><select id="selCopy" title="Kopia"></select><label class="treeinv" title="Visa osynliga fönster och fält, och fälten i osynliga fönster"><input type="checkbox" id="cTreeInv"> Visa gömda <span id="treeInvCount" class="muted"></span></label></div>
+      <div class="lbox"><select id="selCopy" title="Kopia"></select><label class="treeinv" title="Visa osynliga fönster och fält, och fälten i osynliga fönster"><input type="checkbox" id="cTreeInv"> Visa gömda <span id="treeInvCount" class="muted"></span></label><button id="bTreeFold" class="ghost" title="Fäll ihop alla" hidden>Fäll ihop</button></div>
       <div id="crumb" hidden><span data-i="frame"></span><span>Ram</span><b id="crumbName"></b><span id="crumbInfo" class="muted"></span><button id="bCrumbExit" title="Lämna ramen (Esc)">Lämna</button></div>
       <div id="tree"></div>
     </div>
     <div id="warnPane" hidden><div id="warnings" class="muted">–</div></div>
     <div id="info" class="muted">–</div>
+    <div class="split" data-side="l" title="Dra för att ändra bredd, dubbelklicka för standard"></div>
   </aside>
   <div id="stage"><canvas id="rulerTop"></canvas><canvas id="rulerLeft"></canvas><div id="rulerCorner"></div>
   <div id="canvasWrap">
@@ -304,7 +318,7 @@
     </div>
     <div id="page" hidden></div>
   </div></div>
-  <aside class="right"><div id="props" class="props"><p class="muted">Ingen mall öppnad.</p></div></aside>
+  <aside class="right"><div class="split" data-side="r" title="Dra för att ändra bredd, dubbelklicka för standard"></div><div id="props" class="props"><p class="muted">Ingen mall öppnad.</p></div></aside>
 </main>
 <footer><span id="sbPos">–</span><span id="sbSel"></span><span id="projName"></span><span class="spacer"></span><span id="sbGrid"></span></footer>
 
@@ -362,5 +376,6 @@
 // ===================== editor (web/app.js) =====================
 /*__RTPL_APP__*/
 </script>
+<div id="helpTip" role="tooltip" hidden></div>
 </body>
 </html>

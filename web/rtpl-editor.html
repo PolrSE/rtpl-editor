@@ -55,10 +55,23 @@
   .list .item { cursor: default; color: var(--muted); }
   .list select, .list input[type=number] { margin-left: auto; padding: 1px 4px; border: 1px solid var(--line2); border-radius: 4px; }
 
-  main { display: grid; grid-template-columns: 260px minmax(0, 1fr) 300px; min-height: 0; }
-  aside { background: var(--panel); min-height: 0; display: flex; flex-direction: column; }
+  main { display: grid; grid-template-columns: var(--lw, 260px) minmax(0, 1fr) var(--rw, 300px); min-height: 0; }
+  aside { background: var(--panel); min-height: 0; display: flex; flex-direction: column; position: relative; }
+  .split { position: absolute; top: 0; bottom: 0; width: 7px; cursor: col-resize; z-index: 5; touch-action: none; }
+  aside.left .split { right: -4px; } aside.right .split { left: -4px; }
+  .split:hover, .split.on { background: var(--accent-soft); }
+  #tree .tw { width: 14px; height: 14px; flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 3px; }
+  #tree .tw[data-tw]:hover { background: var(--line2); }
+  #tree .tw svg.i { width: 12px; height: 12px; transition: transform .12s; }
+  #tree .tw.open svg.i { transform: rotate(90deg); }
+  #tree .ic, .props .head .ic { display: inline-flex; }
+  .help { width: 15px; height: 15px; min-width: 0; padding: 0; margin-left: 4px; border-radius: 50%; border: 1px solid var(--line2); background: transparent; color: var(--faint); font: 600 10px/13px "Segoe UI", sans-serif; cursor: pointer; vertical-align: 1px; flex: none; }
+  .help::before { content: "?"; }
+  .help:hover { color: var(--accent); border-color: var(--accent); }
+  #helpTip { position: fixed; z-index: 50; background: var(--panel); border: 1px solid var(--line2); border-radius: 6px; padding: 8px 10px; font: 12px/1.45 "Segoe UI", sans-serif; box-shadow: 0 6px 20px rgba(0,0,0,.15); }
   aside.left { border-right: 1px solid var(--line); }
-  aside.right { border-left: 1px solid var(--line); overflow: auto; }
+  aside.right { border-left: 1px solid var(--line); }
+  aside.right > #props { flex: 1; overflow: auto; min-height: 0; }
 
   /* vänsterpanel */
   .ltabs { padding: 8px 10px 6px; }
@@ -76,8 +89,8 @@
   #tree svg.i { width: 14px; height: 14px; color: var(--faint); }
   #tree div.sel svg.i { color: var(--accent); }
   #tree .k-frame { font-weight: 600; margin-top: 4px; }
-  #tree .k-window { padding-left: 16px; }
-  #tree .k-field { padding-left: 30px; }
+  #tree .k-window { padding-left: 18px; }
+  #tree .k-field { padding-left: 36px; }
   #tree .inv { opacity: .5; }
   #tree .tag { color: var(--faint); overflow: hidden; text-overflow: ellipsis; }
   #warnPane { flex: 1; overflow: auto; padding: 4px 12px; font-size: 12.5px; }
@@ -243,12 +256,13 @@
     <div class="ltabs"><div class="seg"><button data-pane="tree" class="on">Struktur</button><button data-pane="warn">Varningar<span id="warnCount"></span></button></div></div>
     <div id="treePane" style="display:flex;flex-direction:column;min-height:0;flex:1">
       <div class="lbox"><label class="searchbox"><span data-i="search"></span><input type="text" id="search" placeholder="Sök term, tabell, text"></label></div>
-      <div class="lbox"><select id="selCopy" title="Kopia"></select><label class="treeinv" title="Visa osynliga fönster och fält, och fälten i osynliga fönster"><input type="checkbox" id="cTreeInv"> Visa gömda <span id="treeInvCount" class="muted"></span></label></div>
+      <div class="lbox"><select id="selCopy" title="Kopia"></select><label class="treeinv" title="Visa osynliga fönster och fält, och fälten i osynliga fönster"><input type="checkbox" id="cTreeInv"> Visa gömda <span id="treeInvCount" class="muted"></span></label><button id="bTreeFold" class="ghost" title="Fäll ihop alla" hidden>Fäll ihop</button></div>
       <div id="crumb" hidden><span data-i="frame"></span><span>Ram</span><b id="crumbName"></b><span id="crumbInfo" class="muted"></span><button id="bCrumbExit" title="Lämna ramen (Esc)">Lämna</button></div>
       <div id="tree"></div>
     </div>
     <div id="warnPane" hidden><div id="warnings" class="muted">–</div></div>
     <div id="info" class="muted">–</div>
+    <div class="split" data-side="l" title="Dra för att ändra bredd, dubbelklicka för standard"></div>
   </aside>
   <div id="stage"><canvas id="rulerTop"></canvas><canvas id="rulerLeft"></canvas><div id="rulerCorner"></div>
   <div id="canvasWrap">
@@ -304,7 +318,7 @@
     </div>
     <div id="page" hidden></div>
   </div></div>
-  <aside class="right"><div id="props" class="props"><p class="muted">Ingen mall öppnad.</p></div></aside>
+  <aside class="right"><div class="split" data-side="r" title="Dra för att ändra bredd, dubbelklicka för standard"></div><div id="props" class="props"><p class="muted">Ingen mall öppnad.</p></div></aside>
 </main>
 <footer><span id="sbPos">–</span><span id="sbSel"></span><span id="projName"></span><span class="spacer"></span><span id="sbGrid"></span></footer>
 
@@ -910,6 +924,7 @@ const PT_PER_MM = 72 / 25.4;
 
 // Ikoner som inbäddad SVG (filen ska fungera utan nätverk). Ritade i Tabler-stil, 24×24.
 const ICONS = {
+  chev: '<path d="m9 6 6 6-6 6"/>',
   file: '<path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"/>',
   paste: '<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/>',
   layers: '<path d="M12 4 4 8l8 4 8-4-8-4"/><path d="m4 12 8 4 8-4"/><path d="m4 16 8 4 8-4"/>',
@@ -949,6 +964,22 @@ const ICONS = {
 };
 const icon = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] ?? ''}</svg>`;
 document.querySelectorAll('[data-i]').forEach((el) => { el.outerHTML = icon(el.dataset.i); });
+/** Vad objektet är, för ikonens verktygstips. */
+function kindTitle(it) {
+  const v = it.view;
+  if (it.kind === 'frame') return 'Ram: ett område på sidan som innehåller fönster';
+  if (it.kind === 'window') {
+    const s = v.int('scrollType');
+    if (s === 1) return 'Skrollfönster (vertikal skroll): skrivs en gång per rad i datat, under varandra';
+    if (s === 2) return 'Skrollfönster (horisontell-vertikal): skrivs per rad, åt höger och sedan nedåt';
+    if (s === 101 || s === 102) return 'Delsummefönster: skrivs vid sidbrytning som huvud eller fot';
+    return 'Fönster med fast position: skrivs en gång på sin plats';
+  }
+  if (v.isFixedText) return 'Fast text: ledtext eller rubrik som skrivs som den står';
+  if (v.isBitmap) return 'Bitmapp: en bild från en BMP-fil';
+  if (v.int('fieldType') === 3) return 'Länkad ledtext: ledtexten från ett annat fält med samma term';
+  return `Datafält: värdet hämtas från ${v.get('table') || '?'}.${v.get('name') || '?'}`;
+}
 function itemIcon(it) {
   const v = it.view;
   if (it.kind === 'frame') return icon('frame');
@@ -1497,6 +1528,22 @@ function indexOverlay(fr) {
   return f;
 }
 
+/** Utfällda ramar och fönster i strukturen. Allt är hopfällt från början. */
+const treeOpen = new Set();
+let revealed = '';
+const ancestors = (it) => { const a = []; for (let p = it.parent; p; p = p.parent) a.unshift(p); return a; };
+/** Fäll ut vägen till det markerade, en gång per ny markering, så att man sedan kan fälla ihop själv. */
+function revealSelection() {
+  const ids = [state.sel, ...state.extra].filter(Boolean);
+  const key = ids.join('|');
+  if (key === revealed) return;
+  revealed = key;
+  for (const id of ids) {
+    const it = state.byId.get(id);
+    if (!it) continue;
+    for (const a of ancestors(it)) treeOpen.add(a.id);
+  }
+}
 function renderTree() {
   const q = $('#search').value.trim().toLowerCase();
   const tree = $('#tree');
@@ -1509,6 +1556,8 @@ function renderTree() {
     $('#crumbInfo').textContent = `${fr.children.length} fönster`;
   }
   const showInv = $('#cTreeInv').checked;
+  revealSelection();
+  if (fr) treeOpen.add(fr.id);
   const hiddenInv = (it) => it.kind !== 'frame' && (it.view.bool('invisible') || (it.kind === 'field' && it.parent.view.bool('invisible')));
   let nInv = 0;
   for (const it of state.items) {
@@ -1522,10 +1571,15 @@ function renderTree() {
     else { label = v.get('name') || '(namnlöst)'; tag = v.get('table'); }
     const hay = `${label} ${tag} ${it.kind === 'field' ? v.get('prompt') : ''}`.toLowerCase();
     if (q && !hay.includes(q)) continue;
+    // Hopfällt: fönster syns när ramen är utfälld, fält när fönstret är det. Vid sökning visas alla träffar.
+    if (!q && it.kind !== 'frame' && !ancestors(it).every((a) => treeOpen.has(a.id))) continue;
     const inv = it.kind !== 'frame' && v.bool('invisible');
-    rows.push(`<div data-id="${esc(it.id)}" class="k-${it.kind}${isSelected(it.id) ? ' sel' : ''}${inv ? ' inv' : ''}">${itemIcon(it)}<span>${esc(label)}</span> <span class="tag">${esc(tag)}</span></div>`);
+    const kids = it.kind !== 'field' && it.children.length;
+    const tw = kids ? `<span class="tw${treeOpen.has(it.id) ? ' open' : ''}" data-tw="${esc(it.id)}" title="${treeOpen.has(it.id) ? 'Fäll ihop' : 'Fäll ut'} (${it.children.length} ${it.kind === 'frame' ? 'fönster' : 'fält'})">${icon('chev')}</span>` : '<span class="tw"></span>';
+    rows.push(`<div data-id="${esc(it.id)}" class="k-${it.kind}${isSelected(it.id) ? ' sel' : ''}${inv ? ' inv' : ''}">${tw}<span class="ic" title="${esc(kindTitle(it))}">${itemIcon(it)}</span><span>${esc(label)}</span> <span class="tag">${esc(tag)}</span></div>`);
   }
   tree.innerHTML = rows.join('');
+  $('#bTreeFold').hidden = !treeOpen.size;
   $('#treeInvCount').textContent = nInv ? `(${nInv})` : '';
 }
 
@@ -1731,6 +1785,58 @@ const ENUMS = {
   paperSize: [[9, 'A4'], [8, 'A3'], [11, 'A5'], [1, 'Letter'], [5, 'Legal']],
 };
 
+/** Förklaringar bakom (?)-knapparna. Nyckel: "objekttyp.egenskap" eller bara "egenskap". */
+const HELP = {
+  'frame.name': 'Ramens namn. Jeeves döper den Frame_ följt av ett av fönstrens namn. Frame_Page_Frame är sidans huvudram.',
+  'frame.frameType': 'Om en linje ska ritas runt ramen vid utskrift: ingen, fyrkantig eller med rundade hörn.',
+  'frame.continuation': 'Sätts av rapportprogrammet när en ram fortsätter på nästa sida. Står som N i alla kända mallar och ska inte ändras.',
+  'window.name': 'Fönstrets namn är en nod i rapportprogrammet. Det är programmet som fyller fönstret med data, så namnet måste finnas där. Ett påhittat namn blir aldrig utskrivet.',
+  'window.prompt': 'Beskrivning av fönstret. Visas bara i mallverktyget.',
+  'window.scrollType': 'Fast position: fönstret skrivs en gång på sin plats. Vertikal skroll: fönstret skrivs en gång per rad i datat, under varandra, och ny sida när ramen är full. Horisontell-vertikal: per rad, först åt höger och sedan nedåt. Delsumma huvud och fot skrivs vid sidbrytning.',
+  'window.spaceBeforeFirst': 'Luft i punkter före första gången skrollfönstret skrivs.',
+  'window.spaceBeforeAllButFirst': 'Luft i punkter före varje följande gång skrollfönstret skrivs, alltså mellan raderna.',
+  'window.scaling': 'Skalning av fönstret vid utskrift.',
+  'window.userPageBreak': 'Ny sida om fönstret inte står överst på sidan. Används för att få varje post på egen sida.',
+  'window.newPage': 'När ramen med fönstret skrivs ut börjar först en ny sida.',
+  'window.invisible': 'Fönstret skrivs inte ut, men data hämtas fortfarande. Används för fönster som bara behövs för beräkningar eller som alternativ.',
+  'window.level': 'Fönstrets djup i rapportprogrammets datahierarki, 0–7. Jeeves sätter det från programmets fönsterbeskrivning. 0 är sid- och programrubriker, 2 till exempel fakturahuvud, 3–4 rader och 5–7 underrader. Visas som prickar i fönstrets namnlist i mallverktyget. Ändra det inte.',
+  'window.paintOff': 'Ett layoutvärde som Jeeves räknar om när mallen läses in. Ingen inställning.',
+  'window.frameType': 'Om en linje ska ritas runt fönstret vid utskrift: ingen, fyrkantig eller med rundade hörn.',
+  'field.fieldType': 'Fast text skrivs som den står. Datafält hämtar ett värde från tabell och term. Bitmapp är en bild. Länkad ledtext skriver ledtexten från ett annat fält med samma term och tabell.',
+  'field.name': 'Termen, alltså kolumnen eller funktionen som värdet hämtas från. Måste finnas i fönstrets nod i rapportprogrammet.',
+  'field.table': 'Tabellen termen kommer från. Pseudotabeller: __func är en JML-funktion, __p rapportparametrar (k1–k9), __var globala variabler och _string översättningsbara texter.',
+  'field.prompt': 'För datafält ledtexten för termen, för fast text själva texten och för bitmappar sökvägen till BMP-filen.',
+  'field.length': 'För datafält bredden i antal tecken, räknat på typsnittet. För fast text bredden i punkter.',
+  'field.isLinked': 'Länka vid utskrift: fältets innehåll knyts ihop med intilliggande fält vid utskrift. För fast text är värdet i stället höjden i punkter.',
+  'field.leftJustification': 'Vänster- eller högerjusterad text i fältet. Belopp är oftast högerjusterade.',
+  'field.suppressOnZero': 'Fältet lämnas tomt när värdet är noll.',
+  'field.clipText': 'Text som är längre än fältet klipps av i stället för att skrivas utanför.',
+  'field.decimalControl': 'Hur nollor i decimalerna skrivs. -1 betyder standard.',
+  'field.invisible': 'Fältet skrivs inte ut. Används för värden som bara behövs i beräkningar.',
+  'field.useAsBmp': 'Fältets värde är en sökväg till en bild, som skrivs ut som bild.',
+  'field.cornerDiameter': 'Hörnradie för ramen runt fältet. För bitmappar i nyare mallar är det i stället bildens skala i procent.',
+  'field.fillChar': 'Tecken som fyller ut fältet till full längd, till exempel punkter. Blanksteg betyder ingen utfyllnad.',
+  'field.fillRight': 'Fyll ut till höger om texten i stället för till vänster.',
+  'field.frameType': 'Om en linje ska ritas runt fältet vid utskrift: ingen, fyrkantig eller med rundade hörn.',
+  penSize: 'Tjockleken på linjen runt objektet, när en ram ritas.',
+  cornerDiameter: 'Hur runda hörnen är när ramtypen är rundade hörn.',
+  'header.printerName': 'Skrivaren mallen skriver till. Tomt betyder användarens standardskrivare.',
+  'header.paperTray': 'Pappersfack enligt Windows. 7 är automatiskt val; värden från 256 är drivrutinens egna.',
+  'header.paperWidth': 'Pappersbredd i tiondels millimeter, 2100 för A4.',
+  'header.paperLength': 'Papperslängd i tiondels millimeter, 2970 för A4.',
+  'header.printQuality': 'Utskriftskvalitet enligt Windows. Negativa värden är förval: -3 mellan, -4 hög.',
+  'header.copyQuestion': 'Visar Windows utskriftsdialog vid utskrift. Avbryter användaren den avbryts utskriften. Avbockad skrivs direkt till skrivaren.',
+  'header.showGrid': 'Visar rutnätet i Jeeves mallverktyg. Påverkar inte utskriften.',
+  'header.gridSize': 'Rutnätets storlek i punkter i Jeeves mallverktyg.',
+  'header.sendDocMultiple': 'Jeeves-inställning för att skicka dokumentet flera gånger. Exakt beteende är inte verifierat.',
+  'header.batchPrint': 'Jeeves-inställning för batchutskrift. Exakt beteende är inte verifierat.',
+  'header.obsolete13': 'Föråldrat värde som Jeeves läser och kastar.',
+  'header.obsolete17': 'Föråldrat värde som Jeeves läser och kastar.',
+};
+let helpKind = '';
+const helpText = (key) => HELP[`${helpKind}.${key}`] ?? HELP[key] ?? '';
+const helpBtn = (key) => { const t = helpText(key); return t ? `<button type="button" class="help" data-help="${esc(t)}" aria-label="Förklaring"></button>` : ''; };
+
 // [nyckel, etikett, typ, extra]  typ: text | int | yn (Y/N) | b01 (0/1) | enum
 const FRAME_PROPS = [
   ['name', 'Namn', 'text'], ['x', 'X', 'int'], ['y', 'Y', 'int'], ['width', 'Bredd', 'int'], ['height', 'Höjd', 'int'],
@@ -1797,7 +1903,7 @@ function findOrig(it) {
 function propRow(view, orig, p) {
   const c = propInput(view, orig, p);
   if (!c) return '';
-  return `<tr title="${c.unknown ? 'Betydelsen är inte säkert verifierad' : c.key}"><td class="l">${esc(c.label)}</td><td>${c.input}</td></tr>`;
+  return `<tr title="${c.unknown ? 'Betydelsen är inte säkert verifierad' : c.key}"><td class="l">${esc(c.label)}${c.help}</td><td>${c.input}</td></tr>`;
 }
 function propInput(view, orig, [key, label, type, extra = {}]) {
   let cur;
@@ -1820,7 +1926,7 @@ function propInput(view, orig, [key, label, type, extra = {}]) {
   } else input = `<input type="${type === 'int' ? 'number' : 'text'}" data-k="${key}" data-t="${type}" value="${esc(cur)}" class="${changed}">`;
   void id;
   if (extra.readonly) input = input.replace(/^<(input|select)/, '<$1 disabled');
-  return { key, label, type, input, changed: !!changed, unknown: !!extra.unknown };
+  return { key, label, type, input, changed: !!changed, unknown: !!extra.unknown, help: helpBtn(key) };
 }
 
 const POS_KEYS = { x: 'X', y: 'Y', width: 'Bredd', height: 'Höjd', length: 'Längd' };
@@ -1840,7 +1946,7 @@ function groupedProps(view, orig, props, { font, origFont, fixed } = {}) {
   const just = take((x) => x.p[0] === 'leftJustification')[0];
   const flags = take((x) => x.p[2] === 'yn' || x.p[2] === 'b01');
   const other = take(() => true);
-  const rows = (xs) => xs.length ? `<table>${xs.map((x) => `<tr title="${x.p[0]}"><td class="l">${esc(x.c.label)}</td><td>${x.c.input}</td></tr>`).join('')}</table>` : '';
+  const rows = (xs) => xs.length ? `<table>${xs.map((x) => `<tr title="${x.p[0]}"><td class="l">${esc(x.c.label)}${x.c.help}</td><td>${x.c.input}</td></tr>`).join('')}</table>` : '';
   const posLabel = (x) => x.p[0] === 'isLinked' ? 'Höjd' : x.p[0] === 'length' ? (fixed ? 'Bredd' : 'Längd, tkn') : POS_KEYS[x.p[0]];
   let text = '';
   if (font) {
@@ -1859,7 +1965,7 @@ function groupedProps(view, orig, props, { font, origFont, fixed } = {}) {
   return `${rows(ident)}
     ${sec('Position och storlek', pos.length ? `<div class="grid">${pos.map((x) => `<label title="${esc(x.c.label)}"><span>${posLabel(x)}</span>${x.c.input}</label>`).join('')}</div>` : '', relOrigin ? 'i ramen' : 'på sidan, pt')}
     ${text}
-    ${sec('Utskrift', rows(other) + (flags.length ? `<div class="checks">${flags.map((x) => `<label title="${x.p[0]}">${x.c.input}${esc(x.c.label)}</label>`).join('')}</div>` : ''))}
+    ${sec('Utskrift', rows(other) + (flags.length ? `<div class="checks">${flags.map((x) => `<label title="${x.p[0]}">${x.c.input}${esc(x.c.label)}${x.c.help}</label>`).join('')}</div>` : ''))}
     ${sec('Ram vid utskrift', rows(border))}
     ${adv.length ? `<details class="sec"><summary>Avancerat (${adv.length})</summary>${rows(adv)}${adv.filter((x) => x.p[2] === 'yn' || x.p[2] === 'b01').length ? '' : ''}<p class="hint">Värden som Jeeves sätter själv eller vars betydelse inte är helt verifierad. Se docs/rtpl-format.md.</p></details>` : ''}`;
 }
@@ -1954,9 +2060,10 @@ function renderPropsInner() {
   if (!it) {
     if (tpl.kind !== 'report') { box.innerHTML = '<p class="muted">Klicka på en ram, ett fönster eller ett fält.</p>'; return; }
     const orig = origView()?.header, h = tpl.header;
+    helpKind = 'header';
     const cells = (keys) => HEADER_PROPS.filter((p) => keys.includes(p[0]) && !p[3]?.unknown);
     const adv = HEADER_PROPS.filter((p) => p[3]?.unknown);
-    const flags = (ps) => `<div class="checks">${ps.map((p) => propInput(h, orig, p)).filter(Boolean).map((c) => `<label>${c.input}${esc(c.label)}</label>`).join('')}</div>`;
+    const flags = (ps) => `<div class="checks">${ps.map((p) => propInput(h, orig, p)).filter(Boolean).map((c) => `<label>${c.input}${esc(c.label)}${c.help}</label>`).join('')}</div>`;
     box.innerHTML = `<div data-target="header"><div class="head">${icon('file')}<b>Mallinställningar</b></div>
       <div class="sub">Klicka på en ram, ett fönster eller ett fält för att redigera det.</div>
       ${sec('Skrivare och papper', `<table>${cells(['printerName', 'orientation', 'paperSize', 'paperWidth', 'paperLength', 'paperTray', 'printerColor', 'duplex', 'printQuality']).map((p) => propRow(h, orig, p)).join('')}</table>`)}
@@ -1966,13 +2073,14 @@ function renderPropsInner() {
     return;
   }
   const v = it.view, orig = findOrig(it);
+  helpKind = it.kind;
   const fr = focusFrame();
   relOrigin = fr && it.kind !== 'frame' ? { x: fr.view.int('x'), y: fr.view.int('y') } : null;
   const title = it.kind === 'frame' ? 'ram' : it.kind === 'window' ? ([1, 2].includes(v.int('scrollType')) ? 'skrollfönster' : 'fönster') : v.isFixedText ? 'fast text' : v.isBitmap ? 'bitmapp' : 'datafält';
   const props = it.kind === 'frame' ? FRAME_PROPS : it.kind === 'window' ? WINDOW_PROPS : fieldProps(v);
   const sub = it.kind === 'field' && !v.isFixedText ? [v.get('table'), v.get('prompt')].filter(Boolean).join(' · ') : it.kind === 'window' ? v.get('prompt') : '';
   box.innerHTML = `<div data-target="sel">
-    <div class="head">${itemIcon(it)}<b>${esc(itemLabel(it))}</b><span class="muted">${title}</span>
+    <div class="head"><span class="ic" title="${esc(kindTitle(it))}">${itemIcon(it)}</span><b>${esc(itemLabel(it))}</b><span class="muted">${title}</span>
       ${it.kind === 'frame' && !fr ? `<button class="ghost" data-focus="1" title="Redigera bara den här ramen (dubbelklick)" style="margin-left:auto">${icon('focus')}</button>` : ''}</div>
     ${sub ? `<div class="sub">${esc(sub)}</div>` : ''}
     ${groupedProps(v, orig, props, { font: it.kind !== 'frame' ? v.font : null, origFont: orig?.font, fixed: it.kind === 'field' && v.isFixedText })}</div>`;
@@ -2470,15 +2578,60 @@ $('#search').oninput = renderTree;
 $('#cTreeInv').onchange = renderTree;
 $('#cExplode').onchange = () => { renderPage(); renderStatus(); };
 $('#tree').onclick = (e) => {
+  const t = e.target.closest('[data-tw]');
+  if (t) { const id = t.dataset.tw; treeOpen.has(id) ? treeOpen.delete(id) : treeOpen.add(id); renderTree(); return; }
   const d = e.target.closest('[data-id]');
   if (!d) return;
+  if (d.querySelector(':scope > .tw[data-tw]')) treeOpen.add(d.dataset.id);
   if (e.ctrlKey || e.shiftKey || e.metaKey) toggleSelect(d.dataset.id); else select(d.dataset.id, true);
 };
 $('#props').addEventListener('click', (e) => { if (e.target.closest('[data-focus]') && state.sel) enterFocus(state.sel); });
 $('#tree').addEventListener('dblclick', (e) => { const d = e.target.closest('.k-frame'); if (d) enterFocus(d.dataset.id); });
 $('#bCrumbExit').onclick = exitFocus;
+$('#bTreeFold').onclick = () => { treeOpen.clear(); revealed = [state.sel, ...state.extra].filter(Boolean).join('|'); renderTree(); };
 $('#props').addEventListener('click', (e) => { const b = e.target.closest('[data-align]'); if (b && !b.disabled) align(b.dataset.align); });
 $('#props').addEventListener('change', onPropChange);
+$('#props').addEventListener('click', (e) => {
+  const b = e.target.closest('.help');
+  const tip = $('#helpTip');
+  if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  if (!tip.hidden && tip.dataset.for === b.dataset.help) { tip.hidden = true; return; }
+  tip.textContent = b.dataset.help; tip.dataset.for = b.dataset.help; tip.hidden = false;
+  const r = b.getBoundingClientRect(), w = Math.min(280, innerWidth - 16);
+  tip.style.width = w + 'px';
+  tip.style.left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + 'px';
+  tip.style.top = (r.bottom + 6) + 'px';
+  const h = tip.offsetHeight;
+  if (r.bottom + 6 + h > innerHeight - 8) tip.style.top = (r.top - h - 6) + 'px';
+}, true);
+document.addEventListener('mousedown', (e) => { if (!e.target.closest('#helpTip, .help')) $('#helpTip').hidden = true; });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#helpTip').hidden) { $('#helpTip').hidden = true; e.stopPropagation(); } }, true);
+
+// Breddjusterbara sidopaneler: dra i kanten, dubbelklicka för standardbredd.
+const PANEL_KEY = 'rtpl-editor:panels';
+function setPanels(w) {
+  const m = document.querySelector('main');
+  if (w.l) m.style.setProperty('--lw', w.l + 'px'); else m.style.removeProperty('--lw');
+  if (w.r) m.style.setProperty('--rw', w.r + 'px'); else m.style.removeProperty('--rw');
+}
+let panels = readJson(PANEL_KEY) || {};
+setPanels(panels);
+for (const sp of document.querySelectorAll('.split')) {
+  const side = sp.dataset.side;
+  sp.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); sp.setPointerCapture(e.pointerId); sp.classList.add('on');
+    const aside = sp.parentElement, x0 = e.clientX, w0 = aside.getBoundingClientRect().width;
+    const move = (ev) => {
+      const d = side === 'l' ? ev.clientX - x0 : x0 - ev.clientX;
+      panels = { ...panels, [side]: Math.round(Math.max(180, Math.min(640, w0 + d))) };
+      setPanels(panels); drawRulers();
+    };
+    const up = () => { sp.classList.remove('on'); sp.removeEventListener('pointermove', move); sp.removeEventListener('pointerup', up); try { localStorage.setItem(PANEL_KEY, JSON.stringify(panels)); } catch { /* fullt */ } };
+    sp.addEventListener('pointermove', move); sp.addEventListener('pointerup', up);
+  });
+  sp.addEventListener('dblclick', () => { delete panels[side]; setPanels(panels); drawRulers(); try { localStorage.setItem(PANEL_KEY, JSON.stringify(panels)); } catch { /* fullt */ } });
+}
 $('#page').addEventListener('mousedown', onPageDown);
 window.addEventListener('mousemove', onMove);
 window.addEventListener('mouseup', onUp);
@@ -3189,5 +3342,6 @@ Koordinater i pt, absoluta på sidan. Typsnitt i set(): face, size (pt), bold, i
 })();
 
 </script>
+<div id="helpTip" role="tooltip" hidden></div>
 </body>
 </html>
