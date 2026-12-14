@@ -342,7 +342,7 @@ function sampleValue(v, row) {
   const name = (v.get('name') || '').toLowerCase(), table = (v.get('table') || '').toLowerCase();
   const own = sampleMap.get(`${table}.${name}`) ?? sampleMap.get(name);
   if (own) return own[row % own.length];
-  const len = Math.max(1, v.int('length'));
+  const len = Math.max(1, effLength(v));
   const fit = (t) => t.length > len ? t.slice(0, len) : t;
   const n = row + 1;
   if (/dat|dt$|datum/.test(name)) return fit(`2026-12-${String(10 + n).padStart(2, '0')}`);
@@ -463,7 +463,16 @@ function realGeom(it) {
     if (n >= 20 || !p) return { x, y, w: Math.max(20, n), h: Math.max(20, n) };
     return { x, y, w: Math.max(20, p.int('x') + p.int('width') - x), h: Math.max(20, p.int('y') + p.int('height') - y) };
   }
-  return { x, y, w: Math.max(4, Math.round(v.int('length') * avgCharWidth(f))), h: Math.round(f.size * 1.2) };
+  return { x, y, w: Math.max(4, Math.round(effLength(v) * avgCharWidth(f))), h: Math.round(f.size * 1.2) };
+}
+
+/**
+ * Längden Jeeves använder för ett datafält. jvs01.dll (TField-läsaren) gör längd < 1 till 1, utom för fält som
+ * heter exakt NoName (skiftlägeskänsligt). Fast text berörs inte: där är längden bredden i punkter.
+ */
+function effLength(v) {
+  const n = v.int('length');
+  return !v.isFixedText && n < 1 && v.get('name') !== 'NoName' ? 1 : n;
 }
 
 function borderCss(v, z) {
@@ -504,7 +513,7 @@ function renderItem(it, parentGeom, z, overlay = false, row = 0) {
     el.textContent = fieldText(v, row);
     if (preview() && v.bool('clipText')) el.style.overflow = 'hidden';
     el.title = v.isFixedText ? v.get('prompt') : v.isBitmap ? `Bild: ${v.get('prompt')}\nBilden visas inte i editorn, bara var den hamnar.` : isPlaceholder(it) ? `NoName-fält för tabellen ${v.get('table')}\nJeeves lägger in ett per tabell som fönstret når när mallen skapas från rapportprogrammet. Det skrivs inte ut.`
-      : `${v.get('table')}.${v.get('name')}${v.get('prompt') ? ' – ' + v.get('prompt') : ''}\nLängd ${v.int('length')} tecken`;
+      : `${v.get('table')}.${v.get('name')}${v.get('prompt') ? ' – ' + v.get('prompt') : ''}\nLängd ${v.int('length')} tecken${effLength(v) !== v.int('length') ? ` (Jeeves använder ${effLength(v)})` : ''}`;
   } else {
     style += borderCss(v, z);
     const lbl = document.createElement('span');
@@ -1185,7 +1194,7 @@ const HELP = {
   'field.name': 'Termen, alltså kolumnen eller funktionen som värdet hämtas från. Måste finnas i fönstrets nod i rapportprogrammet.',
   'field.table': 'Tabellen termen kommer från. Pseudotabeller: __func är en JML-funktion, __p rapportparametrar (k1–k9), __var globala variabler, _string översättningsbara texter och prompt_<tabell> ledtexten för en term. Fält som heter NoName är markörer för fönstrets tabeller och skrivs inte ut.',
   'field.prompt': 'För datafält ledtexten för termen, för fast text själva texten och för bitmappar sökvägen till BMP-filen.',
-  'field.length': 'För datafält bredden i antal tecken, räknat på typsnittet. För fast text bredden i punkter.',
+  'field.length': 'För datafält bredden i antal tecken, räknat på typsnittet. Längd 0 blir 1 tecken när Jeeves läser mallen, utom för NoName-fält. För fast text bredden i punkter.',
   'field.isLinked': 'Länka vid utskrift: fältets innehåll knyts ihop med intilliggande fält vid utskrift. För fast text är värdet i stället höjden i punkter.',
   'field.leftJustification': 'Vänster- eller högerjusterad text i fältet. Belopp är oftast högerjusterade.',
   'field.suppressOnZero': 'Fältet lämnas tomt när värdet är noll.',

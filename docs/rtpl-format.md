@@ -157,7 +157,7 @@ v23/v25 har 33 värden och v26 har 35. **[data]**: 124 627 + 23 474 fält med 33
 | 2 | 2 | PromptText | ledtext; för fast text själva texten; för bitmapp sökvägen |
 | 3 | 3 | X | |
 | 4 | 4 | Y | |
-| 5 | 5 | Length | Längd i tecken; för fast text bredden i punkter |
+| 5 | 5 | Length | Längd i tecken; för fast text bredden i punkter. **[kod]** < 1 blir 1 för datafält som inte heter `NoName` (§11) |
 | 6 | 6 | LeftJustification Y/N | Typ (vänster/höger) |
 | 7 | 7 | Invisible Y/N | Osynligt |
 | 8 | 8 | IsLinked Y/N (v ≥ 16) | Länka vid utskrift. **För fast text: höjden i punkter** (t.ex. 12) |
@@ -259,6 +259,18 @@ Jeeves läsare tål dessa, så parsern gör det också och rapporterar dem som v
 | XML-utskrift skriver `reportpgm`, `template`, `printer`, `nrOfCopies`, `outputProperties`, `langid` och `company` per dokument. Jini-nycklarna `XMLNoNewDocTag` och `XMLCharIgnoreList` styr formatet. | **[kod]** strängar |
 | Valet av mall per mottagare görs utanför rtpl. `jvssiteoutputproperty` (OutputPgm, OutPutTemplate, PersSign, OutputDevId, OutputNrOfCopies, OutputProperties) och `ffld.documenttype` (per `yndreport`/`yndmall`/företag, med möjliga villkor på språk, land, kundkategori, kund, leveransplats och kontakt) avgör vilken mall och skrivare som används. | **[kod]** SQL-strängar |
 
+### Mallmotorn: Jvs32TemplateEditor.dll och jvs01.dll
+
+`plugin\TemplEdit\Jvs32TemplateEditor.dll` är ett tunt Delphi-lager. Det laddar `jvs01.dll` och skickar vidare anropen (`STARTGEN`, `STARTPROC`, `FTMMESSAGE`, `ADDFIELD2TEMPLATE`, `CREATENAMEDOVERLAYFRAME` …). Själva logiken ligger i jvs01.dll (sha256 `8ff473b2…`). Där skickar `STARTGEN` med pekare till rapportmotorns callbacks (`pTemplateGetTable`, `pTemplateGetField` …), och mallen byggs genom att jvs01 frågar tillbaka efter tabeller och fält.
+
+| Fakta | Markering |
+|---|---|
+| **Längd 0 på datafält blir 1.** TField-läsaren (FUN_18001b820) sätter längden till 1 när FieldType ≠ 0, längden är < 1 och namnet inte är exakt `NoName`. Jämförelsen är skiftlägeskänslig. Bara `NoName` får alltså behålla längden 0. | **[kod]** |
+| Fast text: läsaren tolkar IsLinked-strängen som tal och sparar den som Height. Length blir Width (§7). | **[kod]** |
+| `FTMMESSAGE` wParam 4 tar ett fönsternamn vid utskrift. Namn som innehåller `_pagebreak_header`, `_pagebreak_footer` eller `_outonpageoverflow` behandlas som sidhuvud eller sidfot vid sidbrytning. Rapportmotorn lägger alltså på ramtaggarna som suffix på namnet. | **[kod]** |
+| wParam 2 sätter rapportens standardtypsnitt: `DefReportFontName`, `DefReportFontSize`, `DefReportFontBold` och samma med `Header` för rubriker. De används när en mall genereras. | **[kod]** |
+| Exportformat (EDM/fil), index 0–10: pdf, rtf, htm, txt, xls, bmp, jpg, gif, emf, wmf, tif. | **[kod]** |
+
 Ramens ContinuationFrame [9] nämns inte i JvsSvr.dll. Flaggan hanteras alltså bara i mallmotorn, om den används alls.
 
 ## 12. Kvar att reda ut
@@ -267,5 +279,5 @@ Ramens ContinuationFrame [9] nämns inte i JvsSvr.dll. Flaggan hanteras alltså 
 - Exakt vilken datanivå fönstrets Level motsvarar i rapportprogrammet.
 - Att CopyQuestion är just dialogkontroll 106 (OK-hanteraren ej spårad).
 - Svenska dialogtexter: etiketterna ovan är översättningar av de engelska; svensk språkresurs ej hittad.
-- Vad heltalen b, c, d och e i `GenerateField` betyder (§11). Svaret finns i mottagaren i `Jvs32TemplateEditor.dll` (`pTemplateAddField`).
+- Vad heltalen b, c, d och e i `GenerateField` betyder (§11). jvs01 hämtar dem via `pTemplateGetField`-callbacken. Läsaren av den posten är inte spårad.
 - Spårning av skrivaren (Save) i jvs01.dll, för att bekräfta exakt utskriftsformat och citering av `"`.
