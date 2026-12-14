@@ -655,7 +655,8 @@ function renderExamples() {
 function openExample(id) {
   const x = examples().find((e) => e.id === id);
   if (!x || !tryLoad(x.text, null, `${x.id}.rtpl`)) return;
-  for (const o of x.overlays ?? []) addOverlay(o.text, null, o.name, `${o.name}.rtpl`);
+  // Biblioteket kan redan ha lagt till samma överlagring när mallen öppnades.
+  for (const o of x.overlays ?? []) if (!state.docs.some((d) => d.name === o.name)) addOverlay(o.text, null, o.name, `${o.name}.rtpl`);
   activate(0);
 }
 
@@ -711,7 +712,8 @@ function renderPage() {
 
 /**
  * Förhandsvisning av skrollfönster. I designvyn ligger en rams skrollfönster ofta ovanpå varandra; vid utskrift
- * skrivs de efter varandra för varje rad. Här flödar de i mallens ordning, rad för rad, tills ramen är full.
+ * skrivs de efter varandra för varje rad. Här flödar de i mallens ordning, rad för rad, från det översta
+ * skrollfönstrets plats tills ramen är full.
  * Fönster för sidbrytning (namn med "pagebreak") och delsummor (skrolltyp 101/102) hoppas över.
  */
 function renderFlow(page, z) {
@@ -739,7 +741,8 @@ function renderFlow(page, z) {
       const el = page.querySelector(`[data-id="${CSS.escape(w.id)}"]`);
       if (el) el.style.visibility = 'hidden';
     }
-    let y = fg.y; // skrollfönstren skrivs från ramens överkant
+    // Raderna börjar där det översta skrollfönstret ligger, så att en fast rubrik ovanför i samma ram inte skrivs över.
+    let y = Math.max(fg.y, Math.min(...flow.map((w) => realGeom(w).y)));
     let first = true;
     outer: for (let k = 0; k < rows; k++) {
       for (const w of flow) {
@@ -1350,7 +1353,7 @@ function groupedProps(view, orig, props, { font, origFont, fixed } = {}) {
     const tog = (k, ic, on, title) => `<label title="${title}"><input type="checkbox" data-font="${k}" ${on ? 'checked' : ''} class="${ch(on, o?.[k])}">${icon(ic)}</label>`;
     const left = just ? view.bool('leftJustification') : true;
     const justTog = just ? `<span class="tog${just.c.changed ? ' changed' : ''}"><label title="Vänsterjusterad"><input type="radio" name="just" data-k="leftJustification" data-t="ynv" value="Y" ${left ? 'checked' : ''}>${icon('a-left')}</label><label title="Högerjusterad"><input type="radio" name="just" data-k="leftJustification" data-t="ynv" value="N" ${left ? '' : 'checked'}>${icon('a-right')}</label></span>` : '';
-    text = sec('Text', `<div class="grid" style="grid-template-columns:1fr 64px">
+    text = sec('Text', `<div class="grid" style="grid-template-columns:1fr 80px">
         <label><input type="text" list="fonts" data-font="face" value="${esc(f.face)}" class="${ch(f.face, o?.face)}" style="text-align:left"></label>
         <label><input type="number" data-font="size" value="${f.size}" min="4" max="96" class="${ch(f.size, o?.size)}"><span style="padding-right:6px">pt</span></label></div>
       <div class="tools"><span class="tog">${tog('bold', 'bold', f.bold, 'Fet')}${tog('italic', 'italic', f.italic, 'Kursiv')}${tog('underline', 'underline', f.underline, 'Understruken')}</span>${justTog}
@@ -1766,6 +1769,8 @@ function selectSiblings() {
 function onKey(e) {
   const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
   if (e.key === 'Escape' && $('#ctx').classList.contains('open')) { hideCtx(); return; }
+  // En öppen dialog tar tangenterna: Escape stänger den, och inget kortkommando når mallen bakom.
+  if (document.querySelector('.modal.open')) { if (e.key === 'Escape') { e.preventDefault(); closeModals(); } return; }
   if (e.ctrlKey && e.key.toLowerCase() === 's') {
     e.preventDefault();
     if (!state.docs.length) return;
@@ -1973,9 +1978,18 @@ $('#bSql').onclick = () => {
   const v = state.sql ?? { name: state.name, pgm: state.tpl.kind === 'overlay' ? 'mall' : '', ftg: lastSql.ftg, sp: lastSql.sp };
   $('#sqlName').value = v.name; $('#sqlPgm').value = v.pgm; $('#sqlFtg').value = v.ftg; $('#sqlSprak').value = v.sp;
   $('#sqlOut').value = sqlText();
+  sqlCheck();
   openModal('#mSql');
 };
-['#sqlName', '#sqlPgm', '#sqlFtg', '#sqlSprak'].forEach((s) => ($(s).oninput = () => ($('#sqlOut').value = sqlText())));
+/** Kopiera SQL spärras tills name, pgm och ForetagKod är ifyllda; annars matchar satsen ingen rad. */
+function sqlCheck() {
+  const miss = [['#sqlName', 'name'], ['#sqlPgm', 'pgm'], ['#sqlFtg', 'ForetagKod']]
+    .filter(([s]) => (s === '#sqlFtg' ? !/^\d+$/.test($(s).value.trim()) : !$(s).value.trim()));
+  for (const s of ['#sqlName', '#sqlPgm', '#sqlFtg']) $(s).classList.toggle('missing', miss.some(([m]) => m === s));
+  $('#bSqlCopy').disabled = miss.length > 0;
+  $('#bSqlCopy').title = miss.length ? `Fyll i ${miss.map(([, n]) => n).join(', ')} först.` : '';
+}
+['#sqlName', '#sqlPgm', '#sqlFtg', '#sqlSprak'].forEach((s) => ($(s).oninput = () => { $('#sqlOut').value = sqlText(); sqlCheck(); }));
 // Namnet på en överlagring följer SQL-namnet, så att listan och rapportens överlagringslista stämmer.
 $('#sqlName').addEventListener('change', () => { if (state.tpl?.kind === 'overlay') { state.name = $('#sqlName').value; renderInfo(); renderStatus(); } });
 $('#bSqlCopy').onclick = async () => { await navigator.clipboard.writeText($('#sqlOut').value); toast('SQL kopierad'); };

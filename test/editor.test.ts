@@ -233,6 +233,28 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     assert.match(sql, /ROLLBACK/);
   });
 
+  test('dialog: Kopiera SQL spärras tills fälten är ifyllda, och tangenter når inte mallen bakom', async () => {
+    await open(faktura.text);
+    const f = await firstField();
+    await ed('select', [f.id]);
+    const state = () => page.eval(`({ open: document.querySelectorAll('.modal.open').length,
+      disabled: document.querySelector('#bSqlCopy').disabled, missing: document.querySelectorAll('#mSql .missing').length })`);
+    await page.eval(`document.querySelector('#sqlName').value=''; document.querySelector('#bSql').click()`);
+    let s: any = await state();
+    assert.equal(s.open, 1);
+    assert.equal(s.disabled, true);
+    assert.ok(s.missing >= 1);
+    await page.eval(`for (const [k, v] of [['#sqlName','test'],['#sqlPgm','rfakt'],['#sqlFtg','1']]) { const e = document.querySelector(k); e.value = v; e.dispatchEvent(new Event('input')); }`);
+    s = await state();
+    assert.equal(s.disabled, false);
+    assert.equal(s.missing, 0);
+    const key = (k: string) => page.eval(`document.activeElement.blur(); document.dispatchEvent(new KeyboardEvent('keydown', { key: '${k}', bubbles: true }))`);
+    await key('Delete');
+    assert.equal(await ed('changed'), false, 'Delete bakom dialogen tog bort fältet');
+    await key('Escape');
+    assert.equal((await state() as any).open, 0);
+  });
+
   test('lägen och förhandsvisning är skrivskyddad', async () => {
     await open(plock.text);
     assert.equal(await ed('mode', 'code'), 'code');

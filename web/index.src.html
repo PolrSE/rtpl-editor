@@ -22,6 +22,7 @@
   button.ghost { border-color: transparent; background: none; color: var(--muted); padding: 4px 6px; }
   button.ghost:hover { background: var(--hover); color: var(--text); }
   button:disabled, button.ghost:disabled { opacity: .35; cursor: default; background: none; }
+  button.primary:disabled { background: var(--text); color: #fff; }
   svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
   .sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; flex: none; }
   .spacer { flex: 1; }
@@ -30,9 +31,9 @@
 
   /* översta raden */
   header { display: flex; gap: 6px; align-items: center; padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--line); min-width: 0; }
-  header h1 { font-size: 14px; margin: 0 6px 0 2px; font-weight: 600; }
-  #docTabs { display: flex; gap: 2px; min-width: 0; overflow-x: auto; }
-  #docTabs button { border-color: transparent; background: none; color: var(--muted); padding: 4px 10px; }
+  header h1 { font-size: 14px; margin: 0 6px 0 2px; font-weight: 600; white-space: nowrap; }
+  #docTabs { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  #docTabs button { border-color: transparent; background: none; color: var(--muted); padding: 4px 10px; white-space: nowrap; }
   #docTabs button:hover { background: var(--hover); }
   #docTabs button.on { background: var(--on); color: var(--text); font-weight: 600; }
   #docTabs .kind { color: var(--faint); font-weight: 400; margin-right: 2px; }
@@ -114,7 +115,7 @@
 
   /* yta */
   #canvasWrap { overflow: auto; min-height: 0; position: relative; }
-  #ctool { position: sticky; top: 8px; z-index: 30; margin: 8px 12px 0; display: flex; gap: 2px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 3px 6px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+  #ctool { position: sticky; top: 8px; z-index: 30; margin: 8px 12px 0; display: flex; flex-wrap: wrap; gap: 2px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 3px 6px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
   #ctool #zoom { border: 0; background: none; padding: 2px; }
   #ctool .rows { display: none; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
   body.preview #ctool .rows { display: inline-flex; }
@@ -202,6 +203,7 @@
   .props .tog input { display: none; }
   .props .tog label:has(input:checked) { background: var(--on); color: var(--text); }
   .props .changed { box-shadow: inset 3px 0 0 var(--warn); }
+  #mSql input.missing { border-color: var(--danger); }
   .props .grid label:has(.changed), .props .checks label:has(.changed) { box-shadow: inset 3px 0 0 var(--warn); }
   /* Bara en markering per ruta: etiketten runt ett ändrat värde bär den, inte rutan inuti. */
   .props .grid label .changed, .props .checks label .changed { box-shadow: none; }
