@@ -1336,7 +1336,7 @@ const HELP = {
 };
 let helpKind = '';
 const helpText = (key) => HELP[`${helpKind}.${key}`] ?? HELP[key] ?? '';
-const helpBtn = (key) => { const t = helpText(key); return t ? `<button type="button" class="help" data-help="${esc(t)}" aria-label="Förklaring"></button>` : ''; };
+const helpBtn = (key, unknown = false) => { let t = helpText(key); if (t && unknown) t += '\n\nBetydelsen är inte säkert verifierad.'; return t ? `<button type="button" class="help" data-help="${esc(t)}" aria-label="Förklaring"></button>` : ''; };
 
 // [nyckel, etikett, typ, extra]  typ: text | int | yn (Y/N) | b01 (0/1) | enum
 const FRAME_PROPS = [
@@ -1404,7 +1404,7 @@ function findOrig(it) {
 function propRow(view, orig, p) {
   const c = propInput(view, orig, p);
   if (!c) return '';
-  return `<tr title="${c.unknown ? 'Betydelsen är inte säkert verifierad' : c.key}"><td class="l">${esc(c.label)}${c.help}</td><td>${c.input}</td></tr>`;
+  return `<tr${ttl(c, c.unknown ? 'Betydelsen är inte säkert verifierad' : c.key)}><td class="l">${esc(c.label)}${c.help}</td><td>${c.input}</td></tr>`;
 }
 function propInput(view, orig, [key, label, type, extra = {}]) {
   let cur;
@@ -1436,9 +1436,11 @@ function propInput(view, orig, [key, label, type, extra = {}]) {
   if (extra.readonly) input = input.replace(/^<(input|select)/, '<$1 disabled');
   // Enheten står i rutan i stället för i etiketten, så etiketten får plats på en rad.
   if (extra.unit) input = `<span class="unitbox">${input}<span class="unit">${esc(extra.unit)}</span></span>`;
-  return { key, label, type, input, changed: !!changed, unknown: !!extra.unknown, help: helpBtn(key) };
+  return { key, label, type, input, changed: !!changed, unknown: !!extra.unknown, help: helpBtn(key, !!extra.unknown) };
 }
 
+/** Webbläsarens egen tooltip bara där ?-förklaringen saknas, så att två tips aldrig visas samtidigt. */
+const ttl = (c, text) => (c.help ? '' : ` title="${esc(text)}"`);
 const POS_KEYS = { x: 'X', y: 'Y', width: 'Bredd', height: 'Höjd', length: 'Längd' };
 const BORDER_KEYS = new Set(['frameType', 'penSize', 'cornerDiameter']);
 const IDENT_KEYS = new Set(['name', 'prompt', 'table', 'fieldType']);
@@ -1456,7 +1458,7 @@ function groupedProps(view, orig, props, { font, origFont, fixed } = {}) {
   const just = take((x) => x.p[0] === 'leftJustification')[0];
   const flags = take((x) => x.p[2] === 'yn' || x.p[2] === 'b01');
   const other = take(() => true);
-  const rows = (xs) => xs.length ? `<table>${xs.map((x) => `<tr title="${x.p[0]}"><td class="l">${esc(x.c.label)}${x.c.help}</td><td>${x.c.input}</td></tr>`).join('')}</table>` : '';
+  const rows = (xs) => xs.length ? `<table>${xs.map((x) => `<tr${ttl(x.c, x.c.unknown ? 'Betydelsen är inte säkert verifierad' : x.p[0])}><td class="l">${esc(x.c.label)}${x.c.help}</td><td>${x.c.input}</td></tr>`).join('')}</table>` : '';
   const posLabel = (x) => x.p[0] === 'isLinked' ? 'Höjd' : x.p[0] === 'length' ? (fixed ? 'Bredd' : 'Längd, tkn') : POS_KEYS[x.p[0]];
   let text = '';
   if (font) {
@@ -1473,9 +1475,9 @@ function groupedProps(view, orig, props, { font, origFont, fixed } = {}) {
       <datalist id="fonts"><option>Arial</option><option>Arial Narrow</option><option>Times New Roman</option><option>Courier New</option><option>Calibri</option><option>Verdana</option><option>Tahoma</option></datalist>`);
   }
   return `${rows(ident)}
-    ${sec('Position och storlek', pos.length ? `<div class="grid">${pos.map((x) => `<label title="${esc(x.c.label)}"><span>${posLabel(x)}</span>${x.c.input}</label>`).join('')}</div>` : '', `${relOrigin ? 'i ramen' : 'på sidan'}, ${unitName()}`)}
+    ${sec('Position och storlek', pos.length ? `<div class="grid">${pos.map((x) => `<label${ttl(x.c, x.c.label)}><span>${posLabel(x)}</span>${x.c.input}</label>`).join('')}</div>` : '', `${relOrigin ? 'i ramen' : 'på sidan'}, ${unitName()}`)}
     ${text}
-    ${sec('Utskrift', rows(other) + (flags.length ? `<div class="checks">${flags.map((x) => `<label title="${x.p[0]}">${x.c.input}${esc(x.c.label)}${x.c.help}</label>`).join('')}</div>` : ''))}
+    ${sec('Utskrift', rows(other) + (flags.length ? `<div class="checks">${flags.map((x) => `<label${ttl(x.c, x.p[0])}>${x.c.input}${esc(x.c.label)}${x.c.help}</label>`).join('')}</div>` : ''))}
     ${sec('Ram vid utskrift', rows(border))}
     ${adv.length ? `<details class="sec"><summary>Avancerat (${adv.length})</summary>${rows(adv)}${adv.filter((x) => x.p[2] === 'yn' || x.p[2] === 'b01').length ? '' : ''}<p class="hint">Värden som Jeeves sätter själv eller vars betydelse inte är helt verifierad. Se docs/rtpl-format.md.</p></details>` : ''}`;
 }
