@@ -107,7 +107,7 @@ Därefter följer ett barn med namnen på de överlagrade ramarna (`OverlayedFra
 | 6 | FrameType | 0 ingen, 1 fyrkantig, 2 rundade hörn **[kod]** |
 | 7 | PenSize | linjetjocklek |
 | 8 | CornerDiameter | hörnradie |
-| 9 | ContinuationFrame Y/N | **[kod]** namn och lagring. [antag] sätts av rapportprogrammet när en fortsättningsram skapas vid körning; N i alla 4 607 ramar i korpusen och ingen kod som läser flaggan hittad |
+| 9 | ContinuationFrame Y/N | **[kod]** sätts när mallen genereras. Ramar med taggen `outonpageoverflow` i rapportprogrammet får en kopia med Y: ramen för fortsättningssidorna (§11). N i alla 4 607 ramar i korpusen |
 
 Två fönster med samma namn i en ram ger "A box with this m_name already exists, discard the new box!". **[kod]**
 
@@ -271,11 +271,22 @@ Jeeves läsare tål dessa, så parsern gör det också och rapporterar dem som v
 | wParam 2 sätter rapportens standardtypsnitt: `DefReportFontName`, `DefReportFontSize`, `DefReportFontBold` och samma med `Header` för rubriker. De används när en mall genereras. | **[kod]** |
 | Exportformat (EDM/fil), index 0–10: pdf, rtf, htm, txt, xls, bmp, jpg, gif, emf, wmf, tif. | **[kod]** |
 
-Ramens ContinuationFrame [9] nämns inte i JvsSvr.dll. Flaggan hanteras alltså bara i mallmotorn, om den används alls.
+### Fortsättningsramar (ContinuationFrame [9])
+
+Flaggan sätts när mallen genereras från rapportprogrammet. `ZFrame.InitScan` läser ramtaggarna. En tagg räknas som på när värdet är `Y`, `y` eller taggens eget namn. Sedan går generatorn igenom ramarna två gånger och skapar dem med `ZReportTemplate.CreateFrame`:
+
+| Omgång | Ramar som tas med | ContinuationFrame |
+|---|---|---|
+| Första sidan | alla, utom ramar som har `outonpageoverflow` men inte `outonbreak` | N |
+| Fortsättningssidor | bara ramar med `outonpageoverflow` | Y |
+
+En ram med både `outonpageoverflow` och `outonbreak` hamnar alltså två gånger i mallen, en gång med N och en gång med Y. En ram med bara `outonpageoverflow` finns bara med Y. **[kod]** (JvsSvr.dll, generering och anropet till CreateFrame; namnet står inte i JvsSvr.dll, flaggan skickas som en post i ramdefinitionen till jvs01.dll)
+
+I jvs01.dll lagras flaggan i ramobjektet. Den läses från mallen (`Y` → på), kopieras och skrivs tillbaka, men ingen layoutkod i jvs01.dll läser den. **[kod]** [antag] Rapportmotorn använder Y-ramen när innehållet fortsätter på en ny sida. Hur den väljer är inte spårat.
 
 ## 12. Kvar att reda ut
 
-- Ramens [9] (ContinuationFrame): vad flaggan gör vid körning.
+- Hur rapportmotorn väljer mellan en rams N- och Y-version vid utskrift (§11, Fortsättningsramar).
 - Exakt vilken datanivå fönstrets Level motsvarar i rapportprogrammet.
 - Att CopyQuestion är just dialogkontroll 106 (OK-hanteraren ej spårad).
 - Svenska dialogtexter: etiketterna ovan är översättningar av de engelska; svensk språkresurs ej hittad.

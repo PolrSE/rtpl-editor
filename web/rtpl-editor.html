@@ -2306,7 +2306,7 @@ const ENUMS = {
 const HELP = {
   'frame.name': 'Ramens namn. Jeeves döper den Frame_ följt av ett av fönstrens namn. Frame_Page_Frame är sidans huvudram och Frame_pgmrub programrubriken, som rapportmotorn hanterar särskilt på första sidan.',
   'frame.frameType': 'Om en linje ska ritas runt ramen vid utskrift: ingen, fyrkantig eller med rundade hörn.',
-  'frame.continuation': 'Sätts av rapportprogrammet när en ram fortsätter på nästa sida. Står som N i alla kända mallar och ska inte ändras.',
+  'frame.continuation': 'Y betyder att ramen skrivs ut på fortsättningssidor. Rapportmotorn skapar en sådan kopia när mallen genereras, för ramar med taggen outonpageoverflow i rapportprogrammet. Ramen finns då ofta även med N, för första sidan. Ändra inte flaggan för hand.',
   'window.name': 'Fönstrets namn är en nod i rapportprogrammet. Det är programmet som fyller fönstret med data, så namnet måste finnas där. Ett påhittat namn blir aldrig utskrivet. _PageBreak_Header och _PageBreak_Footer är fönster som rapportmotorn skriver vid sidbrytning. Sidbrytningar styrs även av taggar på ramarna i rapportprogrammet (newpage, headeronnewpage, noheader, outonpageoverflow m.fl.), som inte syns i mallen.',
   'window.prompt': 'Beskrivning av fönstret. Visas bara i mallverktyget.',
   'window.scrollType': 'Fast position: fönstret skrivs en gång på sin plats. Vertikal skroll: fönstret skrivs en gång per rad i datat, under varandra, och ny sida när ramen är full. Horisontell-vertikal: per rad, först åt höger och sedan nedåt. Delsumma huvud och fot skrivs vid sidbrytning.',
@@ -2358,7 +2358,7 @@ const helpBtn = (key) => { const t = helpText(key); return t ? `<button type="bu
 const FRAME_PROPS = [
   ['name', 'Namn', 'text'], ['x', 'X', 'int'], ['y', 'Y', 'int'], ['width', 'Bredd', 'int'], ['height', 'Höjd', 'int'],
   ['frameType', 'Ram vid utskrift', 'enum'], ['penSize', 'Linjetjocklek', 'int'], ['cornerDiameter', 'Hörnradie', 'int'],
-  ['continuation', 'Fortsättningsram (sätts av rapportprogrammet)', 'yn', { unknown: true }],
+  ['continuation', 'Fortsättningsram (sätts vid generering)', 'yn', { unknown: true }],
 ];
 const WINDOW_PROPS = [
   ['name', 'Namn', 'text'], ['prompt', 'Beskrivning', 'text'],
