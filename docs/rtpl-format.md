@@ -172,7 +172,7 @@ v23/v25 har 33 värden och v26 har 35. **[data]**: 124 627 + 23 474 fält med 33
 | 12 | 14 | FieldType | 0 fast text (21 578), 1 data (149 362), 2 bitmapp (33), 3 länkad ledtext (2): **[kod]** ritar ledtexten från ett annat fält med samma namn och tabell |
 | 13 | 15 | FrameType | Ram vid utskrift |
 | 14 | 16 | PenSize | |
-| 15 | 17 | CornerDiameter, eller BMPScale om v ≥ 23 och FieldType = 2 | |
+| 15 | 17 | CornerDiameter, eller BMPScale om v ≥ 23 och FieldType = 2 | BMPScale är bildens skala i procent av bildens storlek i pixlar (§11). Saknas den (v < 23) gäller 100. En bitmapp har då ingen hörnradie **[kod]** |
 | 16 | 18 | DecimalControl (v ≥ 17) | Decimalnollekontroll; -1 = standard |
 | 17–32 | 19–34 | Typsnitt (16 värden, §8) | |
 
@@ -275,6 +275,7 @@ Jeeves läsare tål dessa, så parsern gör det också och rapporterar dem som v
 | Fast text: läsaren tolkar IsLinked-strängen som tal och sparar den som Height. Length blir Width (§7). | **[kod]** |
 | `FTMMESSAGE` wParam 4 tar ett fönsternamn vid utskrift. Namn som innehåller `_pagebreak_header`, `_pagebreak_footer` eller `_outonpageoverflow` behandlas som sidhuvud eller sidfot vid sidbrytning. Rapportmotorn lägger alltså på ramtaggarna som suffix på namnet. | **[kod]** |
 | wParam 2 sätter rapportens standardtypsnitt: `DefReportFontName`, `DefReportFontSize`, `DefReportFontBold` och samma med `Header` för rubriker. De används när en mall genereras. | **[kod]** |
+| **Bitmappsfält** (FieldType 2): läsaren laddar BMP-filen vars sökväg står på ledtextens plats (TField+0x108) och hämtar bildens bredd och höjd i pixlar med GetObject (TField+0x5C/+0x60). BMPScale (TField+0x90) läses bara om version ≥ 23 och FieldType = 2, annars sätts 100. Vid ritning blir storleken `pixlar × BMPScale / 100` i mallens enheter, och hela bilden sträcks in i den rutan med SRCCOPY (koden vid 0x18001F1CE och 0x180020E36). Bildens storlek står alltså inte i mallen; ritkoden räknar från bildens pixlar, inte från fältets Length. Går filen inte att läsa ritas ingen bild. Datafält med UseAsBmp är inte spårade. | **[kod]** |
 | Exportformat (EDM/fil), index 0–10: pdf, rtf, htm, txt, xls, bmp, jpg, gif, emf, wmf, tif. | **[kod]** |
 | **Skrivaren** (Save): ram FUN_180046f40, fönster FUN_18000c8b0, fält FUN_180021c40, typsnitt FUN_180028520, kopia FUN_1800163f0, huvud FUN_18003b2f0. Fönster-, fält-, tabell-, ledtexts- och typsnittsnamn skrivs med FUN_18006d200: värdet omges av `"` bara om det innehåller komma. Citattecken i värdet dubblas inte. Ramnamnet skrivs utan citering. | **[kod]** |
 | Radslut skrivs som CRLF: efter ramens fält, efter fönstrets geometri, efter fältets FieldType, och efter `}`. En överlagrad mall skrivs utan yttre `{ }` runt ramen. | **[kod]** |

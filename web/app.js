@@ -479,7 +479,8 @@ function borderCss(v, z) {
   const t = v.int('frameType');
   if (!t) return '';
   const pen = Math.max(1, v.int('penSize') * z * 0.75);
-  const r = t === 2 ? v.int('cornerDiameter') * z / 2 : 0;
+  // En bitmapp i v ≥ 23 har bildskalan på hörnradiens plats och ritas utan rundade hörn.
+  const r = t === 2 && !(v.isBitmap && v.version >= 23) ? v.int('cornerDiameter') * z / 2 : 0;
   return `border:${pen}px solid #000;border-radius:${r}px;`;
 }
 
@@ -1212,7 +1213,7 @@ const HELP = {
   'field.decimalControl': 'Hur nollor i decimalerna skrivs. -1 betyder standard.',
   'field.invisible': 'Fältet skrivs inte ut. Används för värden som bara behövs i beräkningar.',
   'field.useAsBmp': 'Fältets värde är en sökväg till en bild, som skrivs ut som bild.',
-  'field.cornerDiameter': 'Hörnradie för ramen runt fältet. För bitmappar i nyare mallar är det i stället bildens skala i procent.',
+  'field.cornerDiameter': 'Hörnradie för ramen runt fältet. För en bitmapp i mallversion 23 eller senare är det i stället bildens skala i procent: Jeeves ritar bilden med bredd och höjd = bildens pixlar × skalan / 100, i mallens enheter. 100 ger en punkt per pixel. Bildens storlek står inte i mallen, så editorn visar bara en platshållare.',
   'field.fillChar': 'Tecken som fyller ut fältet till full längd, till exempel punkter. Blanksteg betyder ingen utfyllnad.',
   'field.fillRight': 'Fyll ut till höger om texten i stället för till vänster.',
   'field.frameType': 'Om en linje ska ritas runt fältet vid utskrift: ingen, fyrkantig eller med rundade hörn.',
@@ -1265,7 +1266,7 @@ function fieldProps(v) {
   p.push(['invisible', 'Osynligt', 'yn']);
   if (!fixed) p.push(['useAsBmp', 'Bitmappsfält', 'yn']);
   p.push(['frameType', 'Ram vid utskrift', 'enum'], ['penSize', 'Linjetjocklek', 'int'],
-    [v.isBitmap && v.version >= 23 ? 'cornerDiameter' : 'cornerDiameter', v.isBitmap && v.version >= 23 ? 'Bildskala (%)' : 'Hörnradie', 'int']);
+    ['cornerDiameter', v.isBitmap && v.version >= 23 ? 'Bildskala (%)' : 'Hörnradie', 'int']);
   if (v.version >= 26) p.push(['fillChar', 'Utfyllnadstecken', 'text'], ['fillRight', 'Fyll till höger', 'b01']);
   return p;
 }
