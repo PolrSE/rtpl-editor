@@ -2561,6 +2561,25 @@ function isDoubleDown(e) {
   lastDown = dbl ? { t: 0, x: 0, y: 0 } : { t: e.timeStamp, x: e.clientX, y: e.clientY };
   return dbl;
 }
+/**
+ * Allt som ligger under muspekaren, det mest specifika först: fält före fönster före ramar,
+ * och det minsta först inom samma slag. Så går det att nå ramar och fönster som ligger på varandra.
+ */
+function stackAt(x, y) {
+  const order = { field: 0, window: 1, frame: 2 };
+  const seen = new Set(), out = [];
+  for (const el of document.elementsFromPoint(x, y)) {
+    const id = el.closest?.('#page [data-id]')?.dataset.id;
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const it = state.byId.get(id);
+    if (it && inFocus(it) && it.id !== state.focus) out.push(it);
+  }
+  const area = (it) => { const g = geom(it); return g.w * g.h; };
+  return out.sort((a, b) => order[a.kind] - order[b.kind] || area(a) - area(b));
+}
+const stackName = (it) => `${it.kind === 'field' ? 'Fält' : it.kind === 'window' ? 'Fönster' : 'Ram'} ${it.view.get('name') || it.view.get('prompt') || '–'}`;
+
 function onPageDown(e) {
   if (e.button !== 0) return;
   hideCtx();
@@ -2580,7 +2599,16 @@ function onPageDown(e) {
     drag = { band, add: e.ctrlKey || e.shiftKey || e.metaKey, x0: e.clientX, y0: e.clientY };
     e.preventDefault(); return;
   }
-  const it = state.byId.get(handle ? handle.dataset.handle : el.dataset.id);
+  let it = state.byId.get(handle ? handle.dataset.handle : el.dataset.id);
+  let cycle = null;
+  if (!handle && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+    const stack = stackAt(e.clientX, e.clientY);
+    if (stack.length > 1) {
+      const cur = stack.find((x) => isSelected(x.id));
+      it = cur ?? stack[0];
+      cycle = { stack, again: !!cur };
+    }
+  }
   const wasSel = isSelected(it.id);
   // Shift på ett redan markerat objekt startar en drag med låst riktning i stället för att avmarkera.
   const add = e.ctrlKey || e.metaKey || (e.shiftKey && !wasSel);
@@ -2601,7 +2629,7 @@ function onPageDown(e) {
     document.body.classList.add('copying');
   }
   drag = {
-    it, moving, resize: !!handle, copy, shiftToggle: e.shiftKey && wasSel && !handle,
+    it, moving, resize: !!handle, copy, cycle, shiftToggle: e.shiftKey && wasSel && !handle,
     x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, target: targets[0], targets, g: geom(it), box: unionGeom(moving),
     ...guideData(moving),
   };
@@ -2662,8 +2690,15 @@ function onUp() {
   if (!drag) return;
   document.body.classList.remove('copying');
   if (drag.band) { finishBand(drag); drag = null; return; }
-  const { it, moving, dx, dy, resize, g, copy, shiftToggle } = drag;
+  const { it, moving, dx, dy, resize, g, copy, shiftToggle, cycle } = drag;
   drag = null;
+  if (!dx && !dy && cycle?.again) {
+    // Klick igen på samma ställe: markera nästa objekt under muspekaren.
+    const i = (cycle.stack.indexOf(it) + 1) % cycle.stack.length, next = cycle.stack[i];
+    select(next.id);
+    toast(`${stackName(next)} (${i + 1} av ${cycle.stack.length}). Klicka igen för nästa.`);
+    return;
+  }
   if (!dx && !dy) { if (shiftToggle) toggleSelect(it.id); else renderPage(); return; }
   if (copy) { copyMoved(moving, dx, dy); return; }
   change(() => {
@@ -3462,8 +3497,10 @@ function openCtx(e) {
   if (!state.tpl) return;
   e.preventDefault();
   const el = e.target.closest('[data-id]');
-  if (el && !isSelected(el.dataset.id)) select(el.dataset.id);
+  const stack = e.currentTarget.id === 'page' ? stackAt(e.clientX, e.clientY) : [];
+  if (el && !stack.some((x) => isSelected(x.id)) && !isSelected(el.dataset.id)) select(stack[0]?.id ?? el.dataset.id);
   const it = state.byId.get(state.sel), n = topSelection().length, one = !!it && !state.extra.length;
+  const under = stack.length > 1 ? ['-', ...stack.slice(0, 8).map((x) => [`${isSelected(x.id) ? '✓ ' : ''}${stackName(x)}`, '', () => select(x.id), true])] : [];
   const fr = it ? frameOf(it) : null;
   const entries = [
     ['Duplicera', 'Ctrl+D', duplicateSel, one],
@@ -3480,6 +3517,7 @@ function openCtx(e) {
     state.focus ? ['Lämna ramen', 'Esc', exitFocus, true] : ['Redigera bara ramen', 'dubbelklick', () => enterFocus(fr.id), !!fr],
     '-',
     ['Anpassa sidan', 'Ctrl+0', fitPage, true],
+    ...under,
   ];
   const box = $('#ctx');
   box.replaceChildren(...entries.map((x) => {
@@ -3565,7 +3603,7 @@ function drawRulers() {
 // ------------------------------------------------------------------ kortkommandon
 
 const SHORTCUTS = [
-  ['Markera', [['Klick', 'Markera'], ['Ctrl+klick, Shift+klick', 'Lägg till eller ta bort'], ['Dra på tom yta', 'Markera allt inom rutan'],
+  ['Markera', [['Klick', 'Markera det minsta under muspekaren'], ['Klick igen', 'Nästa objekt under, t.ex. ramen bakom'], ['Ctrl+klick, Shift+klick', 'Lägg till eller ta bort'], ['Dra på tom yta', 'Markera allt inom rutan'],
     ['Ctrl+A', 'Alla på samma nivå'], ['Tab, Shift+Tab', 'Nästa eller föregående objekt'], ['Esc', 'Avmarkera, sedan lämna ramen']]],
   ['Flytta och ändra', [['Dra', 'Flytta, fäster mot andra objekt'], ['Shift+dra', 'Bara vågrätt eller lodrätt'], ['Alt+dra', 'Dra ut en kopia'],
     ['Ctrl under draget', 'Dra fritt utan att fästa'], ['Pilar, Shift+pilar', 'Flytta 1 eller 10 pt'], ['Handtaget nere till höger', 'Ändra storlek'],
