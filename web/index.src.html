@@ -204,6 +204,24 @@
   /* linjaler, panorering, guider, högerklick */
   #stage { position: relative; min-height: 0; min-width: 0; }
   #stage #canvasWrap { position: absolute; inset: 0; }
+  body.code #canvasWrap, body.code #rulerTop, body.code #rulerLeft, body.code #rulerCorner { display: none !important; }
+  #codeView { position: absolute; inset: 0; overflow: auto; background: var(--panel); font-size: 12px; }
+  #codeView .codebar { position: sticky; top: 0; z-index: 2; display: flex; gap: 12px; align-items: center; padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  #codeView .codebar label { display: flex; gap: 4px; align-items: center; }
+  #codeView .codebar button:first-of-type { margin-left: auto; }
+  #codeView table.diff { width: 100%; border-collapse: collapse; table-layout: fixed; font: 12px/1.5 Consolas, "Cascadia Mono", monospace; }
+  #codeView col.n { width: 44px; }
+  #codeView thead th { position: sticky; top: 37px; z-index: 1; background: var(--panel); text-align: left; font: 600 11px "Segoe UI", sans-serif; color: var(--muted); padding: 4px 8px; border-bottom: 1px solid var(--line); }
+  #codeView td { vertical-align: top; padding: 0 8px; }
+  #codeView td.n { color: var(--faint); text-align: right; user-select: none; padding-right: 6px; }
+  #codeView td.c { white-space: pre-wrap; word-break: break-all; }
+  #codeView td.l { border-right: 1px solid var(--line); }
+  #codeView tr.mod td.c { background: rgba(217,164,0,.10); }
+  #codeView tr.del td.l, #codeView tr.mod td.l mark { background: rgba(214,60,60,.16); }
+  #codeView tr.ins td.r, #codeView tr.mod td.r mark { background: rgba(40,160,80,.18); }
+  #codeView mark { color: inherit; border-radius: 2px; }
+  #codeView tr.cur td.n { box-shadow: inset 3px 0 0 var(--accent); }
+  #codeView tr.gap td { color: var(--faint); text-align: center; background: var(--hover); }
   body.rulers #stage #canvasWrap { top: 18px; left: 18px; }
   #rulerTop, #rulerLeft, #rulerCorner { position: absolute; display: none; background: var(--panel); }
   body.rulers #rulerTop { display: block; left: 18px; top: 0; height: 18px; border-bottom: 1px solid var(--line); }
@@ -246,7 +264,7 @@
   <div id="docTabs"></div>
   <div class="spacer"></div>
   <input type="checkbox" id="cPreview" hidden>
-  <div class="seg" id="modeSeg"><button data-mode="design" class="on">Design</button><button data-mode="preview">Förhandsvisning</button></div>
+  <div class="seg" id="modeSeg"><button data-mode="design" class="on" title="Design (Alt+1)">Design</button><button data-mode="preview" title="Förhandsvisning (Alt+2)">Förhandsvisning</button><button data-mode="code" title="Kod: rtpl-texten, original och nu sida vid sida (Alt+3)">Kod</button></div>
   <span id="status" class="pill">Ingen mall</span>
   <div class="menu" id="mnuProj"><button><span data-i="folder"></span>Projekt<span data-i="down"></span></button>
     <div class="list">
@@ -326,7 +344,7 @@
       <p class="muted" style="font-size:12px">Tryck <kbd>?</kbd> för alla kortkommandon.</p>
     </div>
     <div id="page" hidden></div>
-  </div></div>
+  </div><div id="codeView" hidden></div></div>
   <aside class="right"><div class="split" data-side="r" title="Dra för att ändra bredd, dubbelklicka för standard"></div><div id="props" class="props"><p class="muted">Ingen mall öppnad.</p></div></aside>
 </main>
 <footer><span id="sbPos">–</span><span id="sbSel"></span><span id="projName"></span><span class="spacer"></span><span id="sbGrid"></span></footer>

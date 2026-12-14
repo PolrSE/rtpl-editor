@@ -524,7 +524,104 @@ function renderItem(it, parentGeom, z, overlay = false, row = 0) {
   return el;
 }
 
+// ------------------------------------------------------------------ kodläge
+
+/** Läget i editorn: design, förhandsvisning eller kod. Förhandsvisningen styrs av #cPreview. */
+let codeMode = false;
+const mode = () => (codeMode ? 'code' : preview() ? 'preview' : 'design');
+function setMode(m) {
+  codeMode = m === 'code';
+  $('#cPreview').checked = m === 'preview';
+  document.body.classList.toggle('preview', m === 'preview');
+  document.body.classList.toggle('code', codeMode);
+  document.querySelectorAll('#modeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
+  $('#codeView').hidden = !codeMode;
+  hideCtx();
+  renderPage();
+}
+
+/** Raddiff (LCS) med gemensam början och slut avskalade. Ger [typ, vänster rad, höger rad]. */
+function diffLines(a, b) {
+  let pre = 0;
+  while (pre < a.length && pre < b.length && a[pre] === b[pre]) pre++;
+  let suf = 0;
+  while (suf < a.length - pre && suf < b.length - pre && a[a.length - 1 - suf] === b[b.length - 1 - suf]) suf++;
+  const A = a.slice(pre, a.length - suf), B = b.slice(pre, b.length - suf);
+  const ops = [];
+  for (let i = 0; i < pre; i++) ops.push(['eq', i, i]);
+  if (A.length * B.length > 4e6) {
+    A.forEach((_, i) => ops.push(['del', pre + i, -1]));
+    B.forEach((_, j) => ops.push(['ins', -1, pre + j]));
+  } else {
+    const n = A.length, m = B.length, L = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    let i = 0, j = 0;
+    while (i < n || j < m) {
+      if (i < n && j < m && A[i] === B[j]) { ops.push(['eq', pre + i, pre + j]); i++; j++; }
+      else if (j < m && (i === n || L[i][j + 1] >= L[i + 1][j])) { ops.push(['ins', -1, pre + j]); j++; }
+      else { ops.push(['del', pre + i, -1]); i++; }
+    }
+  }
+  for (let k = 0; k < suf; k++) ops.push(['eq', a.length - suf + k, b.length - suf + k]);
+  // Borttagna rader följda av tillagda blir ändrade rader, parvis sida vid sida.
+  const rows = [];
+  for (let k = 0; k < ops.length;) {
+    if (ops[k][0] === 'eq') { rows.push(ops[k++]); continue; }
+    const dels = [], ins = [];
+    while (k < ops.length && ops[k][0] !== 'eq') (ops[k][0] === 'del' ? dels : ins).push(ops[k++]);
+    for (let t = 0; t < Math.max(dels.length, ins.length); t++) {
+      const d = dels[t], n = ins[t];
+      rows.push(d && n ? ['mod', d[1], n[2]] : d ? ['del', d[1], -1] : ['ins', -1, n[2]]);
+    }
+  }
+  return rows;
+}
+/** En ändrad rad med de kommaseparerade värden som skiljer markerade. */
+function markTokens(line, other) {
+  const t = line.split(','), o = other.split(',');
+  return t.map((x, i) => (x !== o[i] ? `<mark>${esc(x) || ' '}</mark>` : esc(x))).join(',');
+}
+function renderCode() {
+  const box = $('#codeView');
+  if (!state.tpl) { box.innerHTML = ''; return; }
+  const a = state.original.split(/\r?\n/), b = state.tpl.serialize().split(/\r?\n/);
+  const rows = diffLines(a, b);
+  const changed = rows.filter((r) => r[0] !== 'eq').length;
+  const only = $('#cCodeOnly')?.checked ?? false;
+  const keep = new Set();
+  if (only) rows.forEach((r, i) => { if (r[0] !== 'eq') for (let k = i - 2; k <= i + 2; k++) keep.add(k); });
+  let html = '', gap = false;
+  rows.forEach((r, i) => {
+    if (only && !keep.has(i)) { if (!gap) { html += '<tr class="gap"><td colspan="4">…</td></tr>'; gap = true; } return; }
+    gap = false;
+    const [k, li, ri] = r, L = li >= 0 ? a[li] : '', R = ri >= 0 ? b[ri] : '';
+    const left = k === 'mod' ? markTokens(L, R) : esc(L), right = k === 'mod' ? markTokens(R, L) : esc(R);
+    html += `<tr class="${k}"${k !== 'eq' ? ' data-chg="1"' : ''}><td class="n">${li >= 0 ? li + 1 : ''}</td><td class="c l">${li >= 0 ? left : ''}</td><td class="n">${ri >= 0 ? ri + 1 : ''}</td><td class="c r">${ri >= 0 ? right : ''}</td></tr>`;
+  });
+  box.innerHTML = `<div class="codebar"><b>Kod</b><span class="muted">${changed ? `${changed} ${changed === 1 ? 'rad ändrad' : 'rader ändrade'}` : 'Inga ändringar'}</span>
+      <label><input type="checkbox" id="cCodeOnly"${only ? ' checked' : ''}> Bara ändringar</label>
+      <button class="ghost" id="bCodeNext"${changed ? '' : ' disabled'} title="Nästa ändring (N)">Nästa ändring</button>
+      <button class="ghost" id="bCodeCopy" title="Kopiera nuvarande mall">Kopiera mall</button></div>
+    <table class="diff"><colgroup><col class="n"><col><col class="n"><col></colgroup>
+      <thead><tr><th></th><th>Original, som öppnad</th><th></th><th>Nu, det som sparas</th></tr></thead><tbody>${html}</tbody></table>`;
+  $('#cCodeOnly').onchange = renderCode;
+  $('#bCodeCopy').onclick = async () => { await navigator.clipboard.writeText(state.tpl.serialize()); toast('Mallen är kopierad.'); };
+  $('#bCodeNext').onclick = nextChange;
+}
+let codeCursor = -1;
+function nextChange() {
+  const rows = [...document.querySelectorAll('#codeView tr[data-chg]')];
+  if (!rows.length) return;
+  // Hoppa till början av nästa sammanhängande ändring.
+  const starts = rows.filter((r) => !r.previousElementSibling?.dataset.chg);
+  codeCursor = (codeCursor + 1) % starts.length;
+  starts[codeCursor].scrollIntoView({ block: 'center' });
+  rows.forEach((r) => r.classList.remove('cur'));
+  for (let r = starts[codeCursor]; r?.dataset.chg; r = r.nextElementSibling) r.classList.add('cur');
+}
+
 function renderPage() {
+  if (codeMode) renderCode();
   const page = $('#page');
   if (!state.tpl) { page.hidden = true; $('#empty').hidden = false; return; }
   $('#empty').hidden = true; page.hidden = false;
@@ -1438,9 +1535,19 @@ function onKey(e) {
   }
   if (e.ctrlKey && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); undo(); return; }
   if (e.ctrlKey && e.key.toLowerCase() === 'y' && !typing) { e.preventDefault(); redo(); return; }
+  if (e.altKey && !e.ctrlKey && !e.metaKey && /^Digit[123]$/.test(e.code)) {
+    e.preventDefault();
+    setMode(['design', 'preview', 'code'][+e.code.slice(5) - 1]);
+    return;
+  }
   if (typing) return;
   if (e.key === '?') { e.preventDefault(); openKeys(); return; }
   if (!state.tpl) return;
+  if (codeMode) {
+    if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); nextChange(); }
+    else if (e.key === 'Escape') setMode('design');
+    return;
+  }
   if (e.code === 'Space') {
     // Håll in mellanslag och dra för att panorera.
     e.preventDefault();
@@ -1611,16 +1718,10 @@ $('#bSqlCopy').onclick = async () => { await navigator.clipboard.writeText($('#s
 $('#selCopy').onchange = (e) => { state.copy = +e.target.value; state.sel = null; state.extra = []; state.focus = null; rebuild(); };
 $('#zoom').onchange = (e) => { state.zoom = +e.target.value; zoomBeforeFocus = null; renderPage(); renderStatus(); };
 $('#docTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-doc]'); if (b && +b.dataset.doc !== state.active) activate(+b.dataset.doc); });
-$('#cPreview').onchange = () => {
-  document.body.classList.toggle('preview', preview());
-  document.querySelectorAll('#modeSeg button').forEach((b) => b.classList.toggle('on', (b.dataset.mode === 'preview') === preview()));
-  renderPage();
-};
+$('#cPreview').onchange = () => setMode(preview() ? 'preview' : 'design');
 $('#modeSeg').addEventListener('click', (e) => {
   const b = e.target.closest('[data-mode]');
-  if (!b) return;
-  $('#cPreview').checked = b.dataset.mode === 'preview';
-  $('#cPreview').onchange();
+  if (b) setMode(b.dataset.mode);
 });
 $('#bSamples2').onclick = () => $('#bSamples').click();
 document.querySelector('.ltabs').addEventListener('click', (e) => {
@@ -2240,7 +2341,7 @@ const SHORTCUTS = [
   ['Redigera', [['Ctrl+Z, Ctrl+Y', 'Ångra, gör om'], ['Ctrl+C, X, V', 'Kopiera, klipp ut, klistra in, även mellan mallar'], ['Ctrl+D', 'Duplicera'],
     ['Delete', 'Ta bort'], ['Högerklick', 'Meny för det markerade'], ['Dubbelklick på en ram', 'Redigera bara den ramen']]],
   ['Visa', [['Mellanslag+dra, mittenknappen', 'Panorera'], ['Ctrl+hjul', 'Zooma mot markören'], ['Ctrl+0', 'Anpassa sidan'], ['Ctrl+1', '100 %'],
-    ['Ctrl++, Ctrl+-', 'Zooma in eller ut'], ['?', 'Den här listan']]],
+    ['Ctrl++, Ctrl+-', 'Zooma in eller ut'], ['Alt+1, Alt+2, Alt+3', 'Design, förhandsvisning, kod'], ['N (i kodläget)', 'Nästa ändring'], ['?', 'Den här listan']]],
   ['Arkiv', [['Ctrl+S', 'Spara projekt'], ['Ctrl+V', 'Öppna en mall från urklipp']]],
 ];
 function openKeys() {
@@ -2311,7 +2412,7 @@ $('#bKeys').onclick = openKeys;
     version: 1,
     help: () => `rtplEditor ${api.version}: open(text), openOverlay(text, namn), info(), find({kind, name, table, text}), get(id), set(id, {egenskap: värde}),
 move(ids, dx, dy), resize(id, bredd, höjd), duplicate(id, {dx, dy}), remove(ids), copy(ids), paste(kopia, målId), reorder(id, 'first'|'last'),
-select(ids), selection(), undo(), redo(), template(), changed(), sql({name, pgm, foretagKod, sprakkod}), warnings(), preview(på), docs(), activate(index).
+select(ids), selection(), undo(), redo(), template(), changed(), sql({name, pgm, foretagKod, sprakkod}), warnings(), preview(på), mode('design'|'preview'|'code'), docs(), activate(index).
 Koordinater i pt, absoluta på sidan. Typsnitt i set(): face, size (pt), bold, italic, underline, color (#rrggbb). Se README, avsnittet om AI-agenter.`,
 
     /** Öppnar en mall (kolumnen template ur rtpl). Ersätter de öppna mallarna utan att fråga. */
@@ -2439,8 +2540,13 @@ Koordinater i pt, absoluta på sidan. Typsnitt i set(): face, size (pt), bold, i
     },
     warnings: () => (need(), [...document.querySelectorAll('#warnings div')].map((d) => d.textContent.replace(/^•\s*/, ''))),
     preview(on = true) {
-      document.querySelector(`#modeSeg [data-mode="${on ? 'preview' : 'design'}"]`)?.click();
+      setMode(on ? 'preview' : 'design');
       return preview();
+    },
+    /** Byter läge: 'design', 'preview' eller 'code'. Utan argument: nuvarande läge. */
+    mode(m) {
+      if (m !== undefined) { if (!['design', 'preview', 'code'].includes(m)) throw new Error("Läget ska vara 'design', 'preview' eller 'code'."); setMode(m); }
+      return mode();
     },
     docs: () => state.docs.map((d, i) => ({ index: i, active: i === state.active, name: (i === state.active ? state.name : d.name) || '', kind: d.tpl.kind === 'overlay' ? 'överlagrad mall' : 'rapportmall' })),
     activate(i) { if (!state.docs[i]) throw new Error(`Ingen mall med index ${i}.`); activate(i); return api.info(); },

@@ -25,6 +25,12 @@ Verktyget är inte en produkt från eller kopplat till Jeeves. Formatet är besk
    - **Ladda ner**.
    - **SQL…**: en `UPDATE` i en transaktion som slutar med `ROLLBACK` tills du själv byter till `COMMIT`.
 
+### Tre lägen
+
+- **Design** (`Alt+1`): redigera på sidan.
+- **Förhandsvisning** (`Alt+2`): ungefär som utskriften, skrivskyddad.
+- **Kod** (`Alt+3`): mallens rtpl-text, originalet som det öppnades till vänster och det som sparas till höger, rad mot rad. Ändrade rader är gula, och de värden som skiljer inom raden är markerade rött och grönt. **Bara ändringar** visar bara de ändrade raderna med två rader runt, och `N` eller **Nästa ändring** hoppar mellan dem. Koden är skrivskyddad; `Ctrl+Z`/`Ctrl+Y` fungerar och `Esc` går tillbaka till design.
+
 ### Arbeta snabbt
 
 Sidopanelerna kan göras bredare eller smalare genom att dra i kanten. Dubbelklick på kanten återställer bredden.
@@ -58,6 +64,7 @@ Editorn går att styra exakt utan mus, till exempel av Claude i Chrome eller ett
 | `duplicate(id)`, `remove(ids)`, `reorder(id, 'first'\|'last')` | Duplicerar, tar bort, ändrar ordning |
 | `copy(ids)`, `paste(kopia, målId)` | Kopierar mellan mallar och versioner |
 | `undo()`, `redo()`, `preview(på)`, `warnings()` | Ångra, förhandsvisning, varningar |
+| `mode('design' \| 'preview' \| 'code')` | Byt läge; utan argument nuvarande läge |
 | `template()`, `changed()`, `sql({name, pgm, foretagKod, sprakkod})` | Hämtar mallen som text eller SQL |
 
 Id:n har formen `frame:0`, `window:0.2` och `field:0.2.5` och räknas om när objekt läggs till eller tas bort. Hämta dem igen med `find()` efter sådana ändringar. Fel kastas som undantag med en förklaring, och allt går att ångra.
