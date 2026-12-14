@@ -66,9 +66,10 @@
   #tree .tw.open svg.i { transform: rotate(90deg); }
   #tree .ic, .props .head .ic { display: inline-flex; }
   .help { width: 15px; height: 15px; min-width: 0; padding: 0; margin-left: 4px; border-radius: 50%; border: 1px solid var(--line2); background: transparent; color: var(--faint); font: 600 10px/13px "Segoe UI", sans-serif; cursor: pointer; vertical-align: 1px; flex: none; }
-  .help::before { content: "?"; }
+  .help { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; }
+  .help::before { content: "?"; line-height: 1; }
   td.l:has(.help) { position: relative; padding-right: 24px !important; }
-  td.l .help { position: absolute; right: 6px; top: 50%; margin: -8px 0 0; }
+  td.l .help { position: absolute; right: 6px; top: 50%; margin: 0; transform: translateY(-50%); }
   .help:hover { color: var(--accent); border-color: var(--accent); }
   #helpTip { position: fixed; z-index: 50; background: var(--panel); border: 1px solid var(--line2); border-radius: 6px; padding: 8px 10px; font: 12px/1.45 "Segoe UI", sans-serif; box-shadow: 0 6px 20px rgba(0,0,0,.15); }
   aside.left { border-right: 1px solid var(--line); }
