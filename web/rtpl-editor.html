@@ -121,8 +121,8 @@
   #page.preview .it.frame, #page.preview .it.window { border-color: transparent; }
   #page.preview .it > .lbl { display: none !important; }
   .it.window.stacked > .lbl { display: none !important; }
-  #page.exploded .it.frame.dim { display: none; } /* ramarna nedanför skulle annars ligga över de isärdragna fönstren */
-  #page.exploded .it.focus > .it.window > .lbl { display: block; top: -15px; font-size: 10px; font-weight: 600; }
+  .it.window.exp > .lbl { display: block !important; top: -15px; font-size: 10px; font-weight: 600; }
+  #page.exploded .it.frame > .lbl { display: block; }
   .stackbadge { position: absolute; right: 2px; top: 2px; font: 10px/16px "Segoe UI", sans-serif; padding: 0 6px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-text); pointer-events: none; white-space: nowrap; }
   .treeinv { display: flex; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap; margin-left: auto; }
   #crumb #crumbInfo { font-size: 11px; }
@@ -276,7 +276,7 @@
           <label title="Fäst mot rutnätet vid flytt"><input type="checkbox" id="cSnap"> Fäst mot rutnät</label>
           <label><input type="checkbox" id="cLabels" checked> Namn på ramar och fönster</label>
           <label><input type="checkbox" id="cInv" checked> Osynliga objekt</label>
-          <label title="I fokusläget ritas en rams skrollfönster under varandra. Bara visningen ändras, inte mallen."><input type="checkbox" id="cExplode" checked> Dra isär skrollfönster</label>
+          <label title="Skrollfönster och ramar som ligger ovanpå varandra ritas under varandra. Bara visningen ändras, inte mallen."><input type="checkbox" id="cExplode" checked> Dra isär ramar och skrollfönster</label>
           <label title="Övriga öppna mallar i grått bakom"><input type="checkbox" id="cBg" checked> Övriga mallar bakom</label>
           <label><input type="checkbox" id="cRulers" checked> Linjaler</label>
           <label title="Fäst mot kanter och mittlinjer på andra objekt när du drar. Håll Ctrl för att dra fritt."><input type="checkbox" id="cGuides" checked> Smarta guider</label>
@@ -1262,43 +1262,78 @@ function fieldText(v, row = 0) {
 }
 
 /**
- * Isärdragna skrollfönster: i fokusläget ritas en rams skrollfönster under varandra i stället för ovanpå varandra.
- * Bara visningen ändras. explode.dy ger förskjutningen per fönster-id, explode.bottom ramens nya nederkant.
+ * Isärdragen vy: i mallen ligger en rams skrollfönster på samma plats, och ramar kan överlappa varandra.
+ * Här ritas skrollfönstren under varandra och ramarna under varandra, så att inget ligger ovanpå något annat.
+ * Bara visningen ändras: explode.frameDy och explode.dy är förskjutningen per ram- och fönster-id,
+ * explode.frameH ramens ritade höjd och explode.bottom sidans nya nederkant.
  */
-let explode = { frame: null, dy: new Map(), bottom: 0 };
-const EXPLODE_GAP = 18; // pt luft ovanför varje fönster, där namnet står
+let explode = { on: false, frameDy: new Map(), frameH: new Map(), dy: new Map(), bottom: 0 };
+const EXPLODE_GAP = 18; // pt luft ovanför varje isärdraget fönster, där namnet står
+const FRAME_GAP = 16;   // pt luft mellan ramar som har flyttats isär, där ramens namn står
 const isScroll = (w) => w.kind === 'window' && w.view.int('scrollType') !== 0;
 /** Fönster som ligger ovanpå varandra i ramen: skrollfönster, minst två. */
 const stackedWindows = (fr) => { const ws = fr.children.filter(isScroll); return ws.length >= 2 ? ws : []; };
 function computeExplode() {
-  explode = { frame: null, dy: new Map(), bottom: 0 };
-  const fr = focusFrame();
-  if (!fr || preview() || !$('#cExplode').checked) return;
-  const ws = stackedWindows(fr);
-  if (!ws.length) return;
-  const fg = realGeom(fr);
-  let cursor = fg.y;
-  for (const w of ws) {
-    const g = realGeom(w);
-    const top = cursor + EXPLODE_GAP + Math.max(0, g.y - fg.y);
-    explode.dy.set(w.id, top - g.y);
-    cursor = top + g.h;
+  explode = { on: false, frameDy: new Map(), frameH: new Map(), dy: new Map(), bottom: 0 };
+  if (!state.tpl || preview() || !$('#cExplode').checked) return;
+  // 1. Skrollfönstren i varje ram under varandra; ramen blir så hög som behövs.
+  const inner = new Map();
+  const frames = state.items.filter((i) => i.kind === 'frame');
+  for (const fr of frames) {
+    const fg = realGeom(fr);
+    let h = fg.h;
+    const ws = stackedWindows(fr);
+    if (ws.length) {
+      let cursor = fg.y;
+      for (const w of ws) {
+        const g = realGeom(w);
+        const top = cursor + EXPLODE_GAP + Math.max(0, g.y - fg.y);
+        inner.set(w.id, top - g.y);
+        cursor = top + g.h;
+      }
+      h = Math.max(fg.h, cursor + 8 - fg.y);
+    }
+    explode.frameH.set(fr.id, h);
   }
-  explode.frame = fr.id;
-  explode.bottom = cursor + 8;
+  // 2. Ramarna uppifrån och ned: följ med när en ram ovanför har vuxit, och lägg dig under ramar du skulle överlappa.
+  const xOverlap = (a, b) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 2;
+  const placed = [];
+  for (const fr of [...frames].sort((a, b) => realGeom(a).y - realGeom(b).y || realGeom(a).x - realGeom(b).x)) {
+    const g = realGeom(fr), h = explode.frameH.get(fr.id);
+    let y = g.y;
+    for (const p of placed) if (xOverlap(p.g, g) && p.g.y < g.y && p.g.y + p.g.h <= g.y + 2) y = Math.max(y, g.y + p.push);
+    let moved = true;
+    while (moved) {
+      moved = false;
+      for (const p of placed) {
+        if (!xOverlap(p.g, g)) continue;
+        if (Math.min(y + h, p.y + p.h) - Math.max(y, p.y) > 2) { y = p.y + p.h + FRAME_GAP; moved = true; }
+      }
+    }
+    placed.push({ g, y, h, push: y + h - (g.y + g.h) });
+    if (y !== g.y) explode.frameDy.set(fr.id, y - g.y);
+    explode.bottom = Math.max(explode.bottom, y + h);
+  }
+  for (const fr of frames) {
+    const fdy = explode.frameDy.get(fr.id) ?? 0;
+    for (const w of fr.children) { const d = fdy + (inner.get(w.id) ?? 0); if (d) explode.dy.set(w.id, d); }
+  }
+  explode.on = inner.size > 0 || explode.frameDy.size > 0 || frames.some((f) => explode.frameH.get(f.id) !== realGeom(f).h);
+  explode.inner = inner;
 }
-/** Förskjutningen som visningen lägger på objektet (0 utanför den isärdragna vyn). */
+/** Förskjutningen som visningen lägger på objektet (0 när inget är isärdraget). */
 function explodeDy(it) {
-  if (!it?.id || !explode.frame) return 0;
+  if (!it?.id || !explode.on) return 0;
+  if (it.kind === 'frame') return explode.frameDy.get(it.id) ?? 0;
   const w = it.kind === 'field' ? it.parent : it;
   return explode.dy.get(w?.id) ?? 0;
 }
 /** Var objektet ritas, i pt. Samma som realGeom utom i den isärdragna vyn. */
 function geom(it) {
   const g = realGeom(it);
-  if (!explode.frame || !it.id) return g;
-  if (it.id === explode.frame) return { ...g, h: Math.max(g.h, explode.bottom - g.y) };
+  if (!explode.on || !it.id) return g;
   const dy = explodeDy(it);
+  if (it.kind === 'frame') return { ...g, y: g.y + dy, h: explode.frameH.get(it.id) ?? g.h };
   return dy ? { ...g, y: g.y + dy } : g;
 }
 /** Var objektet ligger enligt mallen, i pt. */
@@ -1371,8 +1406,8 @@ function renderPage() {
   $('#empty').hidden = true; page.hidden = false;
   const z = state.zoom, ps = pageSize();
   computeExplode();
-  page.style.width = ps.w * z + 'px'; page.style.height = Math.max(ps.h, explode.bottom + 20) * z + 'px';
-  page.classList.toggle('exploded', !!explode.frame);
+  page.style.width = ps.w * z + 'px'; page.style.height = Math.max(ps.h, explode.on ? explode.bottom + 20 : 0) * z + 'px';
+  page.classList.toggle('exploded', explode.on);
   const grid = (state.tpl.header ?? reportDoc()?.tpl.header)?.int('gridSize') || 14;
   page.style.backgroundSize = `${grid * z}px ${grid * z}px`;
   page.classList.toggle('grid', $('#cGrid').checked);
@@ -1392,12 +1427,15 @@ function renderPage() {
     if (state.focus) el.classList.add(it.id === state.focus ? 'focus' : 'dim');
     // Fönster som ligger ovanpå varandra: dölj högen av namn och visa en etikett på ramen i stället.
     const stacked = stackedWindows(it);
-    if (stacked.length && explode.frame !== it.id && !preview()) {
-      for (const w of stacked) el.querySelector(`:scope > [data-id="${CSS.escape(w.id)}"]`)?.classList.add('stacked');
-      const b = document.createElement('div');
-      b.className = 'stackbadge';
-      b.textContent = `${stacked.length} skrollfönster ovanpå varandra${state.focus === it.id ? '' : ' · dubbelklicka för att dra isär'}`;
-      el.appendChild(b);
+    if (stacked.length && !preview()) {
+      const pulled = explode.on && explode.inner?.has(stacked[0].id);
+      for (const w of stacked) el.querySelector(`:scope > [data-id="${CSS.escape(w.id)}"]`)?.classList.add(pulled ? 'exp' : 'stacked');
+      if (!pulled) {
+        const b = document.createElement('div');
+        b.className = 'stackbadge';
+        b.textContent = `${stacked.length} skrollfönster ovanpå varandra · Visa → Dra isär`;
+        el.appendChild(b);
+      }
     }
     page.appendChild(el);
   }

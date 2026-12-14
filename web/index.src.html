@@ -121,8 +121,8 @@
   #page.preview .it.frame, #page.preview .it.window { border-color: transparent; }
   #page.preview .it > .lbl { display: none !important; }
   .it.window.stacked > .lbl { display: none !important; }
-  #page.exploded .it.frame.dim { display: none; } /* ramarna nedanför skulle annars ligga över de isärdragna fönstren */
-  #page.exploded .it.focus > .it.window > .lbl { display: block; top: -15px; font-size: 10px; font-weight: 600; }
+  .it.window.exp > .lbl { display: block !important; top: -15px; font-size: 10px; font-weight: 600; }
+  #page.exploded .it.frame > .lbl { display: block; }
   .stackbadge { position: absolute; right: 2px; top: 2px; font: 10px/16px "Segoe UI", sans-serif; padding: 0 6px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-text); pointer-events: none; white-space: nowrap; }
   .treeinv { display: flex; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap; margin-left: auto; }
   #crumb #crumbInfo { font-size: 11px; }
@@ -276,7 +276,7 @@
           <label title="Fäst mot rutnätet vid flytt"><input type="checkbox" id="cSnap"> Fäst mot rutnät</label>
           <label><input type="checkbox" id="cLabels" checked> Namn på ramar och fönster</label>
           <label><input type="checkbox" id="cInv" checked> Osynliga objekt</label>
-          <label title="I fokusläget ritas en rams skrollfönster under varandra. Bara visningen ändras, inte mallen."><input type="checkbox" id="cExplode" checked> Dra isär skrollfönster</label>
+          <label title="Skrollfönster och ramar som ligger ovanpå varandra ritas under varandra. Bara visningen ändras, inte mallen."><input type="checkbox" id="cExplode" checked> Dra isär ramar och skrollfönster</label>
           <label title="Övriga öppna mallar i grått bakom"><input type="checkbox" id="cBg" checked> Övriga mallar bakom</label>
           <label><input type="checkbox" id="cRulers" checked> Linjaler</label>
           <label title="Fäst mot kanter och mittlinjer på andra objekt när du drar. Håll Ctrl för att dra fritt."><input type="checkbox" id="cGuides" checked> Smarta guider</label>
