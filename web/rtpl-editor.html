@@ -125,6 +125,9 @@
   #page.labels .it > .lbl, .it.sel > .lbl { display: block; }
   .it.field { white-space: pre; overflow: visible; line-height: 1.15; cursor: default; }
   .it.field.data { background: rgba(47,111,214,.07); color: #173f86; }
+  #page:not(.preview) .it.field.data { overflow: hidden; text-overflow: ellipsis; } /* termnamnet klipps vid fältets bredd; hela på hover */
+  #page:not(.preview) .it.field.noname { min-width: 6px; }
+  #page:not(.showNoName) .it.field.noname, #page.preview .it.field.noname { display: none; }
   .it.field.fixed { color: var(--field); }
   .it.field.bmp { background: repeating-linear-gradient(45deg,#f2f2f2,#f2f2f2 4px,#e4e4e4 4px,#e4e4e4 8px); color: var(--muted); font-size: 9px !important; }
   .it.inv { opacity: .35; }
@@ -1392,6 +1395,15 @@ function borderCss(v, z) {
   return `border:${pen}px solid #000;border-radius:${r}px;`;
 }
 
+/**
+ * NoName-fält: datafält som heter NoName, med ledtexten Prompt och oftast längden 0. Jeeves lägger in ett per tabell
+ * i fönstrets nod, ofta på samma punkt. De skrivs inte ut och behandlas därför som dolda.
+ */
+const isPlaceholder = (it) => it.kind === 'field' && !it.view.isFixedText && String(it.view.get('name')).toLowerCase() === 'noname';
+/** Dolt i editorn: osynligt i mallen, eller ett NoName-fält. */
+/** NoName-fält syns bara med Visa gömda i strukturen. */
+const showNoName = () => $('#cTreeInv').checked;
+const isHidden = (it) => it.kind !== 'frame' && (it.view.bool('invisible') || isPlaceholder(it));
 function renderItem(it, parentGeom, z, overlay = false, row = 0) {
   const g = geom(it), v = it.view;
   const el = document.createElement('div');
@@ -1399,8 +1411,9 @@ function renderItem(it, parentGeom, z, overlay = false, row = 0) {
   if (!overlay) el.dataset.id = it.id; else el.classList.add('overlay');
   const px = parentGeom ? parentGeom.x : 0, py = parentGeom ? parentGeom.y : 0;
   let style = `left:${(g.x - px) * z}px;top:${(g.y - py) * z}px;width:${g.w * z}px;height:${g.h * z}px;`;
-  const inv = (it.kind === 'field' || it.kind === 'window') && v.bool('invisible');
+  const inv = isHidden(it);
   if (inv) el.classList.add('inv');
+  if (isPlaceholder(it)) el.classList.add('noname');
   if (it.kind === 'field') {
     const f = fontCss(v.font);
     el.classList.add(v.isFixedText ? 'fixed' : v.isBitmap ? 'bmp' : 'data');
@@ -1410,7 +1423,8 @@ function renderItem(it, parentGeom, z, overlay = false, row = 0) {
     style += borderCss(v, z);
     el.textContent = fieldText(v, row);
     if (preview() && v.bool('clipText')) el.style.overflow = 'hidden';
-    el.title = `${v.get('table')}.${v.get('name')} – ${v.get('prompt')}`;
+    el.title = v.isFixedText ? v.get('prompt') : isPlaceholder(it) ? `NoName-fält för tabellen ${v.get('table')}: markerar en tabell i fönstrets nod och skrivs inte ut`
+      : `${v.get('table')}.${v.get('name')}${v.get('prompt') ? ' – ' + v.get('prompt') : ''}\nLängd ${v.int('length')} tecken`;
   } else {
     style += borderCss(v, z);
     const lbl = document.createElement('span');
@@ -1450,6 +1464,7 @@ function renderPage() {
   page.classList.toggle('grid', $('#cGrid').checked);
   page.classList.toggle('labels', $('#cLabels').checked);
   page.classList.toggle('hideInv', !$('#cInv').checked);
+  page.classList.toggle('showNoName', showNoName());
   page.replaceChildren();
   // Övriga öppna mallar ritas i grått bakom: överlagringarna bakom rapporten och tvärtom.
   if ($('#cBg').checked) {
@@ -1564,7 +1579,7 @@ function renderTree() {
   const showInv = $('#cTreeInv').checked;
   revealSelection();
   if (fr) treeOpen.add(fr.id);
-  const hiddenInv = (it) => it.kind !== 'frame' && (it.view.bool('invisible') || (it.kind === 'field' && it.parent.view.bool('invisible')));
+  const hiddenInv = (it) => isHidden(it) || (it.kind === 'field' && it.parent.view.bool('invisible'));
   let nInv = 0;
   for (const it of state.items) {
     if (!inFocus(it)) continue;
@@ -1579,7 +1594,7 @@ function renderTree() {
     if (q && !hay.includes(q)) continue;
     // Hopfällt: fönster syns när ramen är utfälld, fält när fönstret är det. Vid sökning visas alla träffar.
     if (!q && it.kind !== 'frame' && !ancestors(it).every((a) => treeOpen.has(a.id))) continue;
-    const inv = it.kind !== 'frame' && v.bool('invisible');
+    const inv = isHidden(it);
     const kids = it.kind !== 'field' && it.children.length;
     const tw = kids ? `<span class="tw${treeOpen.has(it.id) ? ' open' : ''}" data-tw="${esc(it.id)}" title="${treeOpen.has(it.id) ? 'Fäll ihop' : 'Fäll ut'} (${it.children.length} ${it.kind === 'frame' ? 'fönster' : 'fält'})">${icon('chev')}</span>` : '<span class="tw"></span>';
     rows.push(`<div data-id="${esc(it.id)}" class="k-${it.kind}${isSelected(it.id) ? ' sel' : ''}${inv ? ' inv' : ''}">${tw}<span class="ic" title="${esc(kindTitle(it))}">${itemIcon(it)}</span><span>${esc(label)}</span> <span class="tag">${esc(tag)}</span></div>`);
@@ -1638,7 +1653,7 @@ function renderWarnings() {
     }
   }
   for (const it of state.items) {
-    if (it.kind !== 'frame' && it.view.bool('invisible')) continue; // Jeeves parkerar ofta osynliga objekt utanför sidan
+    if (isHidden(it)) continue; // Jeeves parkerar ofta osynliga objekt utanför sidan
     const g = realGeom(it);
     if (g.x < 0 || g.y < 0 || g.x + g.w > ps.w + 1 || g.y + g.h > ps.h + 1) w.push(`${it.kind === 'field' ? 'Fältet' : it.kind === 'window' ? 'Fönstret' : 'Ramen'} ${it.view.get('name') || it.view.get('prompt')} går utanför sidan`);
   }
@@ -1646,7 +1661,7 @@ function renderWarnings() {
   if (fr) {
     const inside = (a, b) => a.x >= b.x - 0.5 && a.y >= b.y - 0.5 && a.x + a.w <= b.x + b.w + 0.5 && a.y + a.h <= b.y + b.h + 0.5;
     for (const it of subtree(fr).slice(1)) {
-      if (it.view.bool('invisible')) continue;
+      if (isHidden(it)) continue;
       if (!inside(realGeom(it), realGeom(it.parent))) w.unshift(`${it.kind === 'field' ? 'Fältet' : 'Fönstret'} ${itemLabel(it)} sticker ut ur ${it.parent.kind === 'frame' ? 'ramen' : 'fönstret ' + it.parent.view.get('name')}`);
     }
   }
@@ -2287,7 +2302,7 @@ function finishBand(d) {
   const showInv = $('#cInv').checked;
   const inside = state.items.filter((it) => {
     if (!inFocus(it) || it.id === state.focus) return false;
-    if (!showInv && it.kind !== 'frame' && it.view.bool('invisible')) return false;
+    if ((!showInv && isHidden(it)) || (isPlaceholder(it) && !showNoName())) return false;
     const g = geom(it);
     return g.x >= x0 && g.y >= y0 && g.x + g.w <= x1 && g.y + g.h <= y1;
   });
@@ -2331,8 +2346,9 @@ function deleteSel() {
 /** Markera alla av samma slag i samma förälder (t.ex. alla fält i fönstret). */
 function selectSiblings() {
   const it = state.byId.get(state.sel), fr = focusFrame();
-  const sib = it && it !== fr ? (it.parent ? it.parent.children : state.items.filter((x) => x.kind === 'frame')).filter((x) => x.kind === it.kind)
+  let sib = it && it !== fr ? (it.parent ? it.parent.children : state.items.filter((x) => x.kind === 'frame')).filter((x) => x.kind === it.kind)
     : fr ? fr.children : state.items.filter((x) => x.kind === 'frame');
+  sib = sib.filter((x) => x === it || ((!isHidden(x) || $('#cInv').checked) && (!isPlaceholder(x) || showNoName())));
   state.sel = sib[0]?.id ?? null; state.extra = sib.slice(1).map((x) => x.id);
   if (it && sib.includes(it)) { state.sel = it.id; state.extra = sib.filter((x) => x !== it).map((x) => x.id); }
   refreshSelection();
@@ -2581,7 +2597,7 @@ $('#bSamplesOk').onclick = () => {
 ['#cGrid', '#cLabels', '#cInv', '#cBg', '#fieldText'].forEach((s) => ($(s).onchange = renderPage));
 $('#cSnap').onchange = renderStatus;
 $('#search').oninput = renderTree;
-$('#cTreeInv').onchange = renderTree;
+$('#cTreeInv').onchange = () => { renderTree(); renderPage(); };
 $('#cExplode').onchange = () => { renderPage(); renderStatus(); };
 $('#tree').onclick = (e) => {
   const t = e.target.closest('[data-tw]');
@@ -2752,7 +2768,7 @@ function guideData(moving) {
   const showInv = $('#cInv').checked;
   const others = state.items.filter((o) => !movingSet.has(o) && inFocus(o)
     && (onlyFrames ? o.kind === 'frame' : frames.has(frameOf(o)))
-    && (showInv || o.kind === 'frame' || !o.view.bool('invisible')));
+    && (showInv || !isHidden(o)) && (showNoName() || !isPlaceholder(o)));
   const ps = pageSize();
   const boxes = [...others.map(geom), { x: 0, y: 0, w: ps.w, h: ps.h }];
   const xs = [], ys = [];
@@ -3015,8 +3031,9 @@ document.addEventListener('cut', (e) => {
 
 function stepSel(d) {
   const it = state.byId.get(state.sel), fr = focusFrame();
-  const list = it ? (it.parent ? it.parent.children : state.items.filter((x) => x.kind === 'frame' && inFocus(x)))
+  let list = it ? (it.parent ? it.parent.children : state.items.filter((x) => x.kind === 'frame' && inFocus(x)))
     : fr ? fr.children : state.items.filter((x) => x.kind === 'frame');
+  list = list.filter((x) => x === it || ((!isHidden(x) || $('#cInv').checked) && (!isPlaceholder(x) || showNoName())));
   if (!list.length) return;
   const i = it ? list.indexOf(it) : -1;
   select(list[(i + d + list.length) % list.length].id, true);

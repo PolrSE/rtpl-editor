@@ -125,6 +125,9 @@
   #page.labels .it > .lbl, .it.sel > .lbl { display: block; }
   .it.field { white-space: pre; overflow: visible; line-height: 1.15; cursor: default; }
   .it.field.data { background: rgba(47,111,214,.07); color: #173f86; }
+  #page:not(.preview) .it.field.data { overflow: hidden; text-overflow: ellipsis; } /* termnamnet klipps vid fältets bredd; hela på hover */
+  #page:not(.preview) .it.field.noname { min-width: 6px; }
+  #page:not(.showNoName) .it.field.noname, #page.preview .it.field.noname { display: none; }
   .it.field.fixed { color: var(--field); }
   .it.field.bmp { background: repeating-linear-gradient(45deg,#f2f2f2,#f2f2f2 4px,#e4e4e4 4px,#e4e4e4 8px); color: var(--muted); font-size: 9px !important; }
   .it.inv { opacity: .35; }

@@ -183,6 +183,8 @@ v23/v25 har 33 värden och v26 har 35. **[data]**: 124 627 + 23 474 fält med 33
 | `prompt_<tabell>` | 2801 | [antag] ledtexten för en term i tabellen |
 | `_string` | 2257 | [antag] konstant/översättningsbar text (`_s0` …) |
 
+**NoName-fält [data]:** 69 749 fält (ungefär en tredjedel) heter `NoName`, har ledtexten `Prompt` och är datafält (typ 1). 69 585 har längden 0. Det finns ett per tabell i fönstrets nod, i 1 566 fönster alla på samma punkt, och 96 % pekar på tabeller som inget annat fält i fönstret använder. [antag] Jeeves lägger in dem som markörer för nodens tabeller; med längden 0 skrivs inget ut. Editorn behandlar dem som dolda.
+
 Specialnamn: `inv_printseqno_mask`. Läsaren reagerar på det namnet både på fönster och fält. **[kod]**
 
 ## 8. Typsnittsblock (16 värden)
