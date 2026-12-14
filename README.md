@@ -124,7 +124,7 @@ Att ändra X eller Y i egenskapspanelen flyttar nu ett fönster eller en ram til
 
 ### Överlagrade mallar (`pgm = mall`)
 
-Sidhuvud och sidfot ligger som egna rader i `rtpl` med `pgm = mall`. Rapportmallens huvud listar vilka den använder.
+Sidhuvud och sidfot ligger som egna rader i `rtpl` med `pgm = mall`. Rapportmallens huvud listar vilka den använder. Jeeves klarar högst 100 överlagringar per mall och avbryter utskriften om det är fler, så editorn varnar då.
 
 - **+ Överlagring…** lägger till en överlagrad mall bredvid rapporten. Namnet föreslås från rapportens lista. Klistrar du in eller drar in en överlagrad mall när en rapport är öppen, läggs den till på samma sätt.
 - Listan **Redigerar** byter mall. Mallen du redigerar är aktiv, och de övriga visas i grått bakom: överlagringarna bakom rapporten och rapporten bakom överlagringen. Kryssrutan **Bakom** döljer dem.

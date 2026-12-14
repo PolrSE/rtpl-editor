@@ -1604,8 +1604,9 @@ function borderCss(v, z) {
 }
 
 /**
- * NoName-fält: datafält som heter NoName, med ledtexten Prompt och oftast längden 0. Jeeves lägger in ett per tabell
- * i fönstrets nod, ofta på samma punkt. De skrivs inte ut och behandlas därför som dolda.
+ * NoName-fält: datafält som heter NoName, med ledtexten Prompt och längden 0. Jeeves rapportmotor (JvsSvr.dll,
+ * ZFrame.FromFrameToPrtMallGenerate) lägger in ett per tabell som fönstret når när mallen skapas från
+ * rapportprogrammet, ofta på samma punkt. De skrivs inte ut och behandlas därför som dolda.
  */
 const isPlaceholder = (it) => it.kind === 'field' && !it.view.isFixedText && String(it.view.get('name')).toLowerCase() === 'noname';
 /** Dolt i editorn: osynligt i mallen, eller ett NoName-fält. */
@@ -1631,7 +1632,7 @@ function renderItem(it, parentGeom, z, overlay = false, row = 0) {
     style += borderCss(v, z);
     el.textContent = fieldText(v, row);
     if (preview() && v.bool('clipText')) el.style.overflow = 'hidden';
-    el.title = v.isFixedText ? v.get('prompt') : v.isBitmap ? `Bild: ${v.get('prompt')}\nBilden visas inte i editorn, bara var den hamnar.` : isPlaceholder(it) ? `NoName-fält för tabellen ${v.get('table')}: markerar en tabell i fönstrets nod och skrivs inte ut`
+    el.title = v.isFixedText ? v.get('prompt') : v.isBitmap ? `Bild: ${v.get('prompt')}\nBilden visas inte i editorn, bara var den hamnar.` : isPlaceholder(it) ? `NoName-fält för tabellen ${v.get('table')}\nJeeves lägger in ett per tabell som fönstret når när mallen skapas från rapportprogrammet. Det skrivs inte ut.`
       : `${v.get('table')}.${v.get('name')}${v.get('prompt') ? ' – ' + v.get('prompt') : ''}\nLängd ${v.int('length')} tecken`;
   } else {
     style += borderCss(v, z);
@@ -2017,10 +2018,14 @@ function warnFixes(kind, it) {
   return [];
 }
 let warnList = [];
+/** Högst antal överlagrade mallar per utskrift (JvsSvr.dll). */
+const MAX_OVERLAYS = 100;
 function renderWarnings() {
   const { tpl } = state;
   if (!tpl) { $('#warnings').textContent = '–'; return; }
   const w = [...tpl.warnings];
+  // JvsSvr.dll (ZReportTemplate.StartProcess) avbryter utskriften om mallen har fler än 100 överlagringar.
+  if (tpl.kind === 'report' && tpl.overlays.length > MAX_OVERLAYS) w.push({ text: `Mallen har ${tpl.overlays.length} överlagringar. Jeeves klarar högst ${MAX_OVERLAYS} och avbryter utskriften.` });
   const ps = pageSize();
   for (const fr of state.items.filter((i) => i.kind === 'frame')) {
     const seen = new Set();
@@ -2290,10 +2295,10 @@ const ENUMS = {
 
 /** Förklaringar bakom (?)-knapparna. Nyckel: "objekttyp.egenskap" eller bara "egenskap". */
 const HELP = {
-  'frame.name': 'Ramens namn. Jeeves döper den Frame_ följt av ett av fönstrens namn. Frame_Page_Frame är sidans huvudram.',
+  'frame.name': 'Ramens namn. Jeeves döper den Frame_ följt av ett av fönstrens namn. Frame_Page_Frame är sidans huvudram och Frame_pgmrub programrubriken, som rapportmotorn hanterar särskilt på första sidan.',
   'frame.frameType': 'Om en linje ska ritas runt ramen vid utskrift: ingen, fyrkantig eller med rundade hörn.',
   'frame.continuation': 'Sätts av rapportprogrammet när en ram fortsätter på nästa sida. Står som N i alla kända mallar och ska inte ändras.',
-  'window.name': 'Fönstrets namn är en nod i rapportprogrammet. Det är programmet som fyller fönstret med data, så namnet måste finnas där. Ett påhittat namn blir aldrig utskrivet.',
+  'window.name': 'Fönstrets namn är en nod i rapportprogrammet. Det är programmet som fyller fönstret med data, så namnet måste finnas där. Ett påhittat namn blir aldrig utskrivet. _PageBreak_Header och _PageBreak_Footer är fönster som rapportmotorn skriver vid sidbrytning. Sidbrytningar styrs även av taggar på ramarna i rapportprogrammet (newpage, headeronnewpage, noheader, outonpageoverflow m.fl.), som inte syns i mallen.',
   'window.prompt': 'Beskrivning av fönstret. Visas bara i mallverktyget.',
   'window.scrollType': 'Fast position: fönstret skrivs en gång på sin plats. Vertikal skroll: fönstret skrivs en gång per rad i datat, under varandra, och ny sida när ramen är full. Horisontell-vertikal: per rad, först åt höger och sedan nedåt. Delsumma huvud och fot skrivs vid sidbrytning.',
   'window.spaceBeforeFirst': 'Luft i punkter före första gången skrollfönstret skrivs.',
@@ -2307,7 +2312,7 @@ const HELP = {
   'window.frameType': 'Om en linje ska ritas runt fönstret vid utskrift: ingen, fyrkantig eller med rundade hörn.',
   'field.fieldType': 'Fast text skrivs som den står. Datafält hämtar ett värde från tabell och term. Bitmapp är en bild. Länkad ledtext skriver ledtexten från ett annat fält med samma term och tabell.',
   'field.name': 'Termen, alltså kolumnen eller funktionen som värdet hämtas från. Måste finnas i fönstrets nod i rapportprogrammet.',
-  'field.table': 'Tabellen termen kommer från. Pseudotabeller: __func är en JML-funktion, __p rapportparametrar (k1–k9), __var globala variabler och _string översättningsbara texter.',
+  'field.table': 'Tabellen termen kommer från. Pseudotabeller: __func är en JML-funktion, __p rapportparametrar (k1–k9), __var globala variabler, _string översättningsbara texter och prompt_<tabell> ledtexten för en term. Fält som heter NoName är markörer för fönstrets tabeller och skrivs inte ut.',
   'field.prompt': 'För datafält ledtexten för termen, för fast text själva texten och för bitmappar sökvägen till BMP-filen.',
   'field.length': 'För datafält bredden i antal tecken, räknat på typsnittet. För fast text bredden i punkter.',
   'field.isLinked': 'Länka vid utskrift: fältets innehåll knyts ihop med intilliggande fält vid utskrift. För fast text är värdet i stället höjden i punkter.',
