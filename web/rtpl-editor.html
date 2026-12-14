@@ -330,7 +330,7 @@
           <label><input type="checkbox" id="cGrid"> Rutnät</label>
           <label title="Fäst mot rutnätet vid flytt"><input type="checkbox" id="cSnap"> Fäst mot rutnät</label>
           <label><input type="checkbox" id="cLabels" checked> Namn på ramar och fönster</label>
-          <label><input type="checkbox" id="cInv" checked> Osynliga objekt</label>
+          <label title="Samma som Visa gömda i strukturen"><input type="checkbox" id="cInv"> Gömda objekt</label>
           <label title="Skrollfönster och ramar som ligger ovanpå varandra ritas under varandra. Bara visningen ändras, inte mallen."><input type="checkbox" id="cExplode" checked> Dra isär ramar och skrollfönster</label>
           <label title="Övriga öppna mallar i grått bakom"><input type="checkbox" id="cBg" checked> Övriga mallar bakom</label>
           <label><input type="checkbox" id="cRulers" checked> Linjaler</label>
@@ -1504,7 +1504,7 @@ const EXPLODE_GAP = 18; // pt luft ovanför varje isärdraget fönster, där nam
 const FRAME_GAP = 16;   // pt luft mellan ramar som har flyttats isär, där ramens namn står
 const isScroll = (w) => w.kind === 'window' && w.view.int('scrollType') !== 0;
 /** Fönster som ligger ovanpå varandra i ramen: skrollfönster, minst två. */
-const stackedWindows = (fr) => { const ws = fr.children.filter(isScroll); return ws.length >= 2 ? ws : []; };
+const stackedWindows = (fr) => { const ws = fr.children.filter((w) => isScroll(w) && ($('#cInv').checked || !isHidden(w))); return ws.length >= 2 ? ws : []; };
 function computeExplode() {
   explode = { on: false, frameDy: new Map(), frameH: new Map(), dy: new Map(), bottom: 0 };
   if (!state.tpl || preview() || !$('#cExplode').checked) return;
@@ -2918,10 +2918,11 @@ $('#bSamplesOk').onclick = () => {
   closeModals();
   if (!preview()) { $('#cPreview').checked = true; $('#cPreview').onchange(); } else renderPage();
 };
-['#cGrid', '#cLabels', '#cInv', '#cBg', '#fieldText'].forEach((s) => ($(s).onchange = renderPage));
+['#cGrid', '#cLabels', '#cBg', '#fieldText'].forEach((s) => ($(s).onchange = renderPage));
 $('#cSnap').onchange = renderStatus;
 $('#search').oninput = renderTree;
-$('#cTreeInv').onchange = () => { renderTree(); renderPage(); };
+// Visa gömda (strukturen) och Gömda objekt (Visa-menyn) är samma inställning: osynliga fönster och fält och NoName-fält.
+for (const id of ['#cTreeInv', '#cInv']) $(id).onchange = (e) => { $('#cTreeInv').checked = $('#cInv').checked = e.target.checked; renderTree(); renderPage(); };
 $('#cExplode').onchange = () => { renderPage(); renderStatus(); };
 $('#tree').onclick = (e) => {
   const t = e.target.closest('[data-tw]');
