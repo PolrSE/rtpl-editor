@@ -131,7 +131,9 @@
   .it.frame { border: 1px dotted var(--frame); }
   .it.window { border: 1px dashed var(--window); }
   .it.window > .lbl, .it.frame > .lbl { position: absolute; top: -13px; left: -1px; font: 9px/12px "Segoe UI", sans-serif; color: var(--window); white-space: nowrap; pointer-events: none; display: none; }
-  .it.frame > .lbl { color: var(--frame); }
+  .it.window > .lbl { background: var(--page, #fff); padding: 0 3px 0 1px; border-radius: 2px 2px 0 0; }
+  /* Ramens namn till höger ovanför ramen, som en flik; fönstrens namn står till vänster, så de krockar inte. */
+  .it.frame > .lbl { color: #fff; background: #7e7b73; left: auto; right: -1px; top: -14px; padding: 0 6px; border-radius: 4px 4px 0 0; font-weight: 600; line-height: 13px; }
   #page.labels .it > .lbl, .it.sel > .lbl { display: block; }
   .it.field { white-space: pre; overflow: visible; line-height: 1.15; cursor: default; }
   .it.field.data { background: rgba(47,111,214,.07); color: #173f86; }
