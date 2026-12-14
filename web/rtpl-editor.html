@@ -203,6 +203,8 @@
   .props .tog label:has(input:checked) { background: var(--on); color: var(--text); }
   .props .changed { box-shadow: inset 3px 0 0 var(--warn); }
   .props .grid label:has(.changed), .props .checks label:has(.changed) { box-shadow: inset 3px 0 0 var(--warn); }
+  /* Bara en markering per ruta: etiketten runt ett ändrat värde bär den, inte rutan inuti. */
+  .props .grid label .changed, .props .checks label .changed { box-shadow: none; }
   .props .hint { color: var(--muted); font-size: 11.5px; }
   .props details > summary { cursor: pointer; font-size: 11.5px; color: var(--muted); list-style: none; display: flex; justify-content: space-between; }
   .props details > summary::after { content: "›"; transition: transform .15s; }
