@@ -140,7 +140,10 @@
   #page.exploded .it.frame > .lbl { display: block; }
   .stackbadge { position: absolute; right: 2px; top: 2px; font: 10px/16px "Segoe UI", sans-serif; padding: 0 6px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-text); pointer-events: none; white-space: nowrap; }
   .treeinv { display: flex; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap; margin-left: auto; }
-  #crumb #crumbInfo { font-size: 11px; }
+  #crumb #crumbInfo { font-size: 11px; white-space: nowrap; }
+  #crumb #crumbName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #crumb > span { white-space: nowrap; }
+  [hidden] { display: none !important; } /* annars vinner t.ex. #crumb { display: flex } över hidden */
   #page.preview .it.field.data { background: none; color: inherit; }
   #page.preview .it.inv { display: none; }
   #page.preview .it.overlay { opacity: 1; filter: none; }
