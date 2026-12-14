@@ -149,7 +149,7 @@
   #page:not(.preview) .it.field.noname { min-width: 6px; }
   #page:not(.showNoName) .it.field.noname, #page.preview .it.field.noname { display: none; }
   .it.field.fixed { color: var(--field); }
-  .it.field.bmp { background: repeating-linear-gradient(45deg,#f2f2f2,#f2f2f2 4px,#e4e4e4 4px,#e4e4e4 8px); color: var(--muted); font-size: 9px !important; }
+  .it.field.bmp { background: repeating-linear-gradient(45deg,#eef0f3,#eef0f3 6px,#e2e5ea 6px,#e2e5ea 12px); box-shadow: inset 0 0 0 1px #c9ced6; color: #6b7280; font: italic 11px/1.2 "Segoe UI", sans-serif !important; display: flex !important; align-items: center; justify-content: center; text-align: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .it.inv { opacity: .35; }
   #page.hideInv .it.inv { display: none; }
   .it.sel { outline: 2px solid var(--sel); outline-offset: 0; z-index: 5; }
@@ -367,6 +367,7 @@
       <p class="muted" style="margin:0 0 8px;font-size:12px">Påhittade mallar att prova editorn på. Termer och tabeller är exempel och finns inte nödvändigtvis i Jeeves.</p>
       <div id="examples"></div>
       <div id="recent"></div>
+      <div id="library"></div>
       <p class="disclaimer"><b>Ansvarsfriskrivning.</b> Använd på egen risk. rtpl-editor är inte ett officiellt Jeeves-verktyg, och det lämnas ingen garanti för att en ändrad mall fungerar. Ta en kopia av originalet och prova den ändrade mallen i en testmiljö innan den används i produktion.</p>
       <p class="muted" style="font-size:12px">Tryck <kbd>?</kbd> för alla kortkommandon.</p>
     </div>
@@ -1489,7 +1490,7 @@ function sampleValue(v, row) {
 
 function fieldText(v, row = 0) {
   if (v.isFixedText) return v.get('prompt');
-  if (v.isBitmap) return '🖼 ' + v.get('prompt');
+  if (v.isBitmap) return v.get('prompt').split(/[\\/]/).pop() || 'bild.bmp';
   if (preview()) {
     const val = sampleValue(v, row);
     return v.bool('suppressOnZero') && /^[0,.\s]*$/.test(val) ? '' : val;
@@ -1583,7 +1584,12 @@ function realGeom(it) {
   const f = fontCss(v.font);
   const x = v.int('x'), y = v.int('y');
   if (v.isFixedText) return { x, y, w: v.int('length'), h: v.textHeight || Math.round(f.size * 1.2) };
-  if (v.isBitmap) return { x, y, w: Math.max(20, v.int('length')), h: Math.max(20, v.int('length')) };
+  if (v.isBitmap) {
+    // Bildens storlek står inte i mallen. Är längden liten ritas en platshållare ut till fönstrets kant.
+    const n = v.int('length'), p = it.parent?.view;
+    if (n >= 20 || !p) return { x, y, w: Math.max(20, n), h: Math.max(20, n) };
+    return { x, y, w: Math.max(20, p.int('x') + p.int('width') - x), h: Math.max(20, p.int('y') + p.int('height') - y) };
+  }
   return { x, y, w: Math.max(4, Math.round(v.int('length') * avgCharWidth(f))), h: Math.round(f.size * 1.2) };
 }
 
@@ -1623,7 +1629,7 @@ function renderItem(it, parentGeom, z, overlay = false, row = 0) {
     style += borderCss(v, z);
     el.textContent = fieldText(v, row);
     if (preview() && v.bool('clipText')) el.style.overflow = 'hidden';
-    el.title = v.isFixedText ? v.get('prompt') : isPlaceholder(it) ? `NoName-fält för tabellen ${v.get('table')}: markerar en tabell i fönstrets nod och skrivs inte ut`
+    el.title = v.isFixedText ? v.get('prompt') : v.isBitmap ? `Bild: ${v.get('prompt')}\nBilden visas inte i editorn, bara var den hamnar.` : isPlaceholder(it) ? `NoName-fält för tabellen ${v.get('table')}: markerar en tabell i fönstrets nod och skrivs inte ut`
       : `${v.get('table')}.${v.get('name')}${v.get('prompt') ? ' – ' + v.get('prompt') : ''}\nLängd ${v.int('length')} tecken`;
   } else {
     style += borderCss(v, z);
@@ -1754,6 +1760,7 @@ function nextChange() {
 let home = false;
 function showHome(on = true) {
   home = on && !!state.tpl;
+  if (home) renderLibrary();
   document.body.classList.toggle('home', home);
   renderPage();
   renderStatus();
@@ -1868,7 +1875,11 @@ function renderFlow(page, z) {
 
 function indexOverlay(fr) {
   const f = { kind: 'frame', view: fr, children: [] };
-  f.children = fr.windows.map((w) => ({ kind: 'window', view: w, children: w.fields.map((fl) => ({ kind: 'field', view: fl, children: [] })) }));
+  f.children = fr.windows.map((w) => {
+    const win = { kind: 'window', view: w, parent: f, children: [] };
+    win.children = w.fields.map((fl) => ({ kind: 'field', view: fl, parent: win, children: [] }));
+    return win;
+  });
   return f;
 }
 
@@ -2094,7 +2105,89 @@ function writeStorage(key, value) {
 let autoTimer = 0;
 function scheduleAutosave() {
   clearTimeout(autoTimer);
-  autoTimer = setTimeout(() => { if (state.docs.length) writeStorage(AUTO_KEY, workspace()); }, 400);
+  autoTimer = setTimeout(() => { if (state.docs.length) { writeStorage(AUTO_KEY, workspace()); libSync(); } }, 400);
+}
+
+// ------------------------------------------------------------------ bibliotek med överlagrade mallar
+
+/**
+ * Överlagrade mallar (sidhuvud, sidfot, logga) sparas i webbläsaren under sitt namn. När en rapportmall öppnas
+ * läggs de överlagringar den pekar på till automatiskt, så att sidan ser ut som utskriften.
+ */
+const LIB_KEY = 'rtpl-editor:bibliotek';
+const library = () => readJson(LIB_KEY) ?? {};
+function libSave(name, text, quiet = false) {
+  if (!name) return;
+  const lib = library();
+  const fresh = !lib[name];
+  if (lib[name]?.text === text) return;
+  lib[name] = { text, saved: new Date().toISOString() };
+  if (writeStorage(LIB_KEY, lib)) { renderLibrary(); if (fresh && !quiet) toast(`${name} är sparad i biblioteket och visas i alla rapportmallar som pekar på den.`); }
+}
+/** Ändringar i en överlagring som finns i biblioteket följer med dit. */
+function libSync() {
+  const lib = library();
+  for (const d of state.docs) {
+    if (d.tpl.kind !== 'overlay' || !d.name) continue;
+    const k = Object.keys(lib).find((n) => n.toLowerCase() === d.name.toLowerCase());
+    if (k) libSave(k, d.tpl.serialize(), true);
+  }
+}
+/** Lägg till de överlagringar rapportmallen pekar på och som finns i biblioteket. */
+function libAttach() {
+  const r = reportDoc();
+  if (!r) return [];
+  // Namnen jämförs utan skiftläge, som i databasen.
+  const lib = library(), key = (n) => (n || '').toLowerCase();
+  const byKey = new Map(Object.keys(lib).map((n) => [key(n), n]));
+  const open = new Set(state.docs.map((d, i) => key(i === state.active ? state.name : d.name)));
+  const added = [];
+  for (const n of r.tpl.overlays) {
+    const k = byKey.get(key(n));
+    if (open.has(key(n)) || !k) continue;
+    try { state.docs.push(newDoc(lib[k].text, parseTemplate(lib[k].text), { name: n, fileName: n + '.rtpl' })); added.push(n); } catch { /* trasig post */ }
+  }
+  return added;
+}
+function renderLibrary() {
+  const lib = library(), names = Object.keys(lib).sort((a, b) => a.localeCompare(b, 'sv'));
+  const r = state.tpl ? reportDoc() : null;
+  const rows = names.map((n) => `<tr><td><b>${esc(n)}</b>${r?.tpl.overlays.some((o) => o.toLowerCase() === n.toLowerCase()) ? ' <span class="muted">· används i mallen</span>' : ''}<div class="muted" style="font-size:12px">sparad ${esc(when(lib[n].saved))}</div></td>
+    <td style="text-align:right;white-space:nowrap">${r ? `<button data-lib-add="${esc(n)}">Visa bakom</button> ` : ''}<button data-lib-open="${esc(n)}">Öppna</button> <button data-lib-del="${esc(n)}" title="Ta bort ur biblioteket">Ta bort</button></td></tr>`).join('');
+  $('#library').innerHTML = `<h3 style="margin:18px 0 6px">Bibliotek</h3>
+    <p class="muted" style="margin:0 0 8px;font-size:12px">Överlagrade mallar, t.ex. sidhuvud och sidfot. De sparas när du lägger till en överlagring med namn och visas automatiskt bakom rapportmallar som pekar på dem. Bara i den här webbläsaren.</p>
+    ${rows ? `<table style="width:100%;border-collapse:collapse">${rows}</table>` : '<p class="muted">Biblioteket är tomt.</p>'}
+    <p style="display:flex;gap:6px;margin-top:8px"><button data-lib-export="1"${names.length ? '' : ' disabled'}>Exportera…</button><button data-lib-import="1">Importera…</button><input type="file" id="libFile" accept=".json,.rtpl" multiple hidden></p>`;
+}
+function onLibraryClick(e) {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const lib = library();
+  if (b.dataset.libDel) {
+    if (!confirm(`Ta bort ${b.dataset.libDel} ur biblioteket?`)) return;
+    delete lib[b.dataset.libDel]; writeStorage(LIB_KEY, lib); renderLibrary();
+  } else if (b.dataset.libAdd) {
+    if (addOverlay(lib[b.dataset.libAdd].text, null, b.dataset.libAdd, b.dataset.libAdd + '.rtpl')) showHome(false);
+  } else if (b.dataset.libOpen) {
+    tryLoad(lib[b.dataset.libOpen].text, null, b.dataset.libOpen + '.rtpl');
+  } else if (b.dataset.libExport) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ rtplEditorLibrary: 1, items: lib }, null, 1)], { type: 'application/json' }));
+    a.download = 'rtpl-bibliotek.json'; a.click(); URL.revokeObjectURL(a.href);
+  } else if (b.dataset.libImport) $('#libFile').click();
+}
+async function onLibraryFiles(files) {
+  let n = 0;
+  for (const f of files) {
+    const text = clean(await f.text());
+    try {
+      if (/\.json$/i.test(f.name)) {
+        const items = JSON.parse(text).items ?? {};
+        for (const [name, v] of Object.entries(items)) if (parseTemplate(v.text).kind === 'overlay') { libSave(name, v.text, true); n++; }
+      } else if (parseTemplate(text).kind === 'overlay') { libSave(f.name.replace(/\.rtpl$/i, ''), text, true); n++; }
+    } catch (e) { toast(`${f.name}: ${e.message}`); }
+  }
+  if (n) toast(`${n} överlagring${n === 1 ? '' : 'ar'} i biblioteket.`);
 }
 function readJson(key) { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } }
 function listProjects() {
@@ -2133,6 +2226,7 @@ function renderProjects() {
     ${rows ? `<table style="width:100%;border-collapse:collapse">${rows}</table>` : '<p class="muted">Inga sparade projekt.</p>'}`;
   $('#projList').innerHTML = html;
   $('#recent').innerHTML = (auto || ps.length) ? `<h3 style="margin:16px 0 6px">Projekt</h3>${html}` : '';
+  renderLibrary();
 }
 function onProjectClick(e) {
   const b = e.target.closest('button');
@@ -2857,7 +2951,9 @@ function tryLoad(text, errEl, fileName = '', { force = false } = {}) {
   state.docs = [newDoc(text, tpl, { fileName, name: tpl.kind === 'overlay' ? fileName.replace(/\.rtpl$/i, '') : '' })];
   state.project = '';
   state.active = -1;
+  const added = libAttach();
   activate(0);
+  if (added.length) toast(`Visar ${added.join(' och ')} bakom, från biblioteket.`);
   return true;
 }
 /** Lägger till en överlagrad mall bredvid den som är öppen. Den kan sedan väljas och redigeras. */
@@ -2869,6 +2965,7 @@ function addOverlay(text, errEl, name = '', fileName = '') {
   name = name.trim();
   if (name && state.docs.some((d, i) => (i === state.active ? state.name : d.name) === name)) return fail(errEl, new Error(`Överlagringen ${name} är redan öppen.`));
   state.docs.push(newDoc(text, tpl, { name, fileName }));
+  if (name && !Object.keys(library()).some((n) => n.toLowerCase() === name.toLowerCase())) libSave(name, text, true);
   renderAll();
   toast(`${name || 'Överlagringen'} visas bakom. Välj den i listan för att redigera.`);
   return true;
@@ -2954,6 +3051,8 @@ $('#warnings').addEventListener('click', (e) => {
 });
 $('#bHome').onclick = () => showHome(!home);
 $('#bHomeBack').onclick = () => showHome(false);
+$('#library').addEventListener('click', onLibraryClick);
+$('#library').addEventListener('change', (e) => { if (e.target.id === 'libFile') { onLibraryFiles([...e.target.files]); e.target.value = ''; } });
 $('#examples').addEventListener('click', (e) => { const b = e.target.closest('[data-example]'); if (b) openExample(b.dataset.example); });
 renderExamples();
 $('#bPasteOk').onclick = () => {

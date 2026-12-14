@@ -149,7 +149,7 @@
   #page:not(.preview) .it.field.noname { min-width: 6px; }
   #page:not(.showNoName) .it.field.noname, #page.preview .it.field.noname { display: none; }
   .it.field.fixed { color: var(--field); }
-  .it.field.bmp { background: repeating-linear-gradient(45deg,#f2f2f2,#f2f2f2 4px,#e4e4e4 4px,#e4e4e4 8px); color: var(--muted); font-size: 9px !important; }
+  .it.field.bmp { background: repeating-linear-gradient(45deg,#eef0f3,#eef0f3 6px,#e2e5ea 6px,#e2e5ea 12px); box-shadow: inset 0 0 0 1px #c9ced6; color: #6b7280; font: italic 11px/1.2 "Segoe UI", sans-serif !important; display: flex !important; align-items: center; justify-content: center; text-align: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .it.inv { opacity: .35; }
   #page.hideInv .it.inv { display: none; }
   .it.sel { outline: 2px solid var(--sel); outline-offset: 0; z-index: 5; }
@@ -367,6 +367,7 @@
       <p class="muted" style="margin:0 0 8px;font-size:12px">Påhittade mallar att prova editorn på. Termer och tabeller är exempel och finns inte nödvändigtvis i Jeeves.</p>
       <div id="examples"></div>
       <div id="recent"></div>
+      <div id="library"></div>
       <p class="disclaimer"><b>Ansvarsfriskrivning.</b> Använd på egen risk. rtpl-editor är inte ett officiellt Jeeves-verktyg, och det lämnas ingen garanti för att en ändrad mall fungerar. Ta en kopia av originalet och prova den ändrade mallen i en testmiljö innan den används i produktion.</p>
       <p class="muted" style="font-size:12px">Tryck <kbd>?</kbd> för alla kortkommandon.</p>
     </div>

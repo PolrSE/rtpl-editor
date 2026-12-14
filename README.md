@@ -14,6 +14,10 @@ Verktyget är inte en produkt från eller kopplat till Jeeves. Formatet är besk
 
 Startskärmen har två exempelmallar att prova på, en faktura (version 26, med överlagrat sidhuvud) och en plocklista (version 23). De är påhittade och innehåller inga kunddata. Klicka på **rtpl-editor** uppe till vänster för att komma tillbaka till startskärmen; den öppna mallen ligger kvar, och **Tillbaka till mallen** eller `Esc` tar dig dit igen.
 
+**Bibliotek med överlagrade mallar.** Lägger du till en överlagring med namn, t.ex. ett sidhuvud, sparas den i webbläsarens bibliotek. Nästa gång du öppnar en rapportmall som pekar på samma namn i sin överlagringslista visas den bakom automatiskt. Namnen jämförs utan skiftläge, som i databasen. Ändringar i överlagringen följer med till biblioteket. Startskärmen listar biblioteket; där kan du öppna, visa bakom, ta bort, exportera till en JSON-fil och importera från JSON eller `.rtpl`-filer. Biblioteket finns bara i den egna webbläsaren.
+
+Bilder (BMP-fält) ritas som en skuggad ruta med filnamnet. Själva bilden läses inte. Om längden är mindre än 20 går rutan ut till fönstrets kant, eftersom bildens storlek inte står i mallen.
+
 Ligger ramar och fönster på varandra markerar ett klick det minsta objektet under muspekaren, fält före fönster före ramar. Klicka igen på samma ställe för att gå vidare till nästa objekt under, till exempel ramen bakom. Högerklicksmenyn listar också allt som ligger där.
 
 Fliken **Varningar** listar objekt som går utanför sidan, sticker ut ur sin ram eller sitt fönster, eller finns två gånger. Klicka på en varning för att markera objektet och scrolla dit; under texten står var det ligger. Knapparna under varningen föreslår en åtgärd: flytta in på sidan, krymp till sidan, gör osynlig, flytta in i föräldern, förstora ramen eller fönstret, eller ta bort dubbletten. Allt går att ångra med Ctrl+Z.
