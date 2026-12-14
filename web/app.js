@@ -465,14 +465,21 @@ function renderFlow(page, z) {
         if (el) el.style.visibility = 'hidden';
       }
     }
-    const flow = fr.children.filter((w) => [1, 2].includes(w.view.int('scrollType')) && !w.view.bool('invisible') && !/pagebreak/i.test(w.view.get('name')));
-    if (!flow.length) continue;
     const fg = geom(fr);
+    // Fönster som ligger helt utanför ramen är parkerade i designern och skrivs inte.
+    const outside = (g) => g.x >= fg.x + fg.w || g.x + g.w <= fg.x || g.y >= fg.y + fg.h || g.y + g.h <= fg.y;
+    const flow = fr.children.filter((w) => [1, 2].includes(w.view.int('scrollType')) && !w.view.bool('invisible')
+      && !/pagebreak/i.test(w.view.get('name')) && !outside(geom(w)));
+    for (const w of fr.children.filter((w) => [1, 2].includes(w.view.int('scrollType')) && outside(geom(w)))) {
+      const el = page.querySelector(`[data-id="${CSS.escape(w.id)}"]`);
+      if (el) el.style.visibility = 'hidden';
+    }
+    if (!flow.length) continue;
     for (const w of flow) {
       const el = page.querySelector(`[data-id="${CSS.escape(w.id)}"]`);
       if (el) el.style.visibility = 'hidden';
     }
-    let y = Math.min(...flow.map((w) => geom(w).y));
+    let y = fg.y; // skrollfönstren skrivs från ramens överkant
     let first = true;
     outer: for (let k = 0; k < rows; k++) {
       for (const w of flow) {

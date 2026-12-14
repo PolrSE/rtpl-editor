@@ -94,7 +94,7 @@ Att ändra X eller Y i egenskapspanelen flyttar nu ett fönster eller en ram til
 
 **Förhandsvisning** visar exempelvärden i datafälten och döljer hjälpramar, namn och osynliga objekt. Rutan bredvid anger antal exempelrader.
 
-- Skrollfönstren i en ram läggs efter varandra i mallens ordning, rad för rad, tills ramen är full. Fönster för sidbrytning (namn med `pagebreak`) och delsummor (skrolltyp 101/102) döljs. Vilka fönster som faktiskt skrivs bestäms av rapportprogrammet, så bilden är ungefärlig. Fönster som ligger på samma plats i mallen, till exempel alternativ för olika dokumenttyper, visas ovanpå varandra.
+- Skrollfönstren i en ram läggs efter varandra från ramens överkant, i mallens ordning, rad för rad, tills ramen är full. Skrollfönster som ligger helt utanför ramen räknas som parkerade och visas inte. Fönster för sidbrytning (namn med `pagebreak`) och delsummor (skrolltyp 101/102) döljs. Vilka fönster som faktiskt skrivs bestäms av rapportprogrammet, så bilden är ungefärlig. Fönster som ligger på samma plats i mallen, till exempel alternativ för olika dokumenttyper, visas ovanpå varandra.
 - **Exempeldata…** tar egna värden, en rad per term: `term=värde` eller `tabell.term=värde`. Skilj värden per rad med `|`. Värdena sparas bara i webbläsaren (localStorage). Termer utan eget värde får en gissning utifrån namn, längd och justering.
 - Förhandsvisningen är skrivskyddad. Stäng den för att flytta objekt.
 
