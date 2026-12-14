@@ -102,6 +102,9 @@
   #warnings .go:hover { background: var(--hover); }
   #warnings .fix { display: flex; flex-wrap: wrap; gap: 4px; margin: 5px 0 0 9px; }
   #warnings .fix button { font-size: 11px; padding: 2px 8px; color: var(--text); border: 1px solid var(--line2); }
+  #warnings .wk { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  #warnings .wn { display: block; color: var(--text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #warnings .wm { display: block; }
   #warnings small { display: block; color: var(--muted); font-size: 11px; margin: 2px 0 0 9px; }
   #warnCount { font-size: 11px; background: var(--warn-soft); color: var(--warn); border-radius: 999px; padding: 0 6px; margin-left: 4px; }
   #warnCount:empty { display: none; }
@@ -2010,12 +2013,12 @@ function renderWarnings() {
     const seen = new Set();
     for (const win of fr.children) {
       const n = win.view.get('name');
-      if (seen.has(n)) w.push({ text: `Fönstret ${n} finns två gånger i ${fr.view.get('name')}. Jeeves kastar det andra.`, it: win, kind: 'dup' });
+      if (seen.has(n)) w.push({ text: `Fönstret ${n} finns två gånger i ${fr.view.get('name')}. Jeeves kastar det andra.`, msg: 'finns två gånger, Jeeves använder bara det första', it: win, kind: 'dup' });
       seen.add(n);
       const fs = new Set();
       for (const f of win.children) {
         const key = f.view.get('table') + '.' + f.view.get('name');
-        if (f.view.get('name') && fs.has(key)) w.push({ text: `Fältet ${key} finns två gånger i ${n}. Jeeves kastar det andra.`, it: f, kind: 'dup' });
+        if (f.view.get('name') && fs.has(key)) w.push({ text: `Fältet ${key} finns två gånger i ${n}. Jeeves kastar det andra.`, msg: 'finns två gånger, Jeeves använder bara det första', it: f, kind: 'dup' });
         fs.add(key);
       }
     }
@@ -2025,7 +2028,7 @@ function renderWarnings() {
     const g = realGeom(it);
     if (g.x < 0 || g.y < 0 || g.x + g.w > ps.w + 1 || g.y + g.h > ps.h + 1) {
       const side = [g.x < 0 && 'vänster', g.y < 0 && 'över', g.x + g.w > ps.w + 1 && 'höger', g.y + g.h > ps.h + 1 && 'nedanför'].filter(Boolean).join(' och ');
-      w.push({ text: `${it.kind === 'field' ? 'Fältet' : it.kind === 'window' ? 'Fönstret' : 'Ramen'} ${it.view.get('name') || it.view.get('prompt')} går utanför sidan (${side})`, it, kind: 'page' });
+      w.push({ text: `${it.kind === 'field' ? 'Fältet' : it.kind === 'window' ? 'Fönstret' : 'Ramen'} ${it.view.get('name') || it.view.get('prompt')} går utanför sidan (${side})`, msg: `utanför sidan, ${side}`, it, kind: 'page' });
     }
   }
   const fr = focusFrame();
@@ -2033,7 +2036,7 @@ function renderWarnings() {
     const inside = (a, b) => a.x >= b.x - 0.5 && a.y >= b.y - 0.5 && a.x + a.w <= b.x + b.w + 0.5 && a.y + a.h <= b.y + b.h + 0.5;
     for (const it of subtree(fr).slice(1)) {
       if (isHidden(it)) continue;
-      if (!inside(realGeom(it), realGeom(it.parent))) w.unshift({ text: `${it.kind === 'field' ? 'Fältet' : 'Fönstret'} ${itemLabel(it)} sticker ut ur ${it.parent.kind === 'frame' ? 'ramen' : 'fönstret ' + it.parent.view.get('name')}`, it, kind: 'parent' });
+      if (!inside(realGeom(it), realGeom(it.parent))) w.unshift({ text: `${it.kind === 'field' ? 'Fältet' : 'Fönstret'} ${itemLabel(it)} sticker ut ur ${it.parent.kind === 'frame' ? 'ramen' : 'fönstret ' + it.parent.view.get('name')}`, msg: `sticker ut ur ${it.parent.kind === 'frame' ? 'ramen' : 'fönstret'}`, it, kind: 'parent' });
     }
   }
   $('#warnCount').textContent = w.length ? String(w.length) : '';
@@ -2045,7 +2048,10 @@ function renderWarnings() {
     const where = `${path.join(' › ')}\nx ${Math.round(g.x)}, y ${Math.round(g.y)}, ${Math.round(g.w)} × ${Math.round(g.h)} pt\nKlicka för att visa`;
     x.fixes = warnFixes(x.kind, x.it);
     const btns = x.fixes.map((f, k) => `<button class="ghost" data-fix="${i}:${k}"${f.title ? ` title="${esc(f.title)}"` : ''}>${esc(f.label)}</button>`).join('');
-    return `<div class="go" data-warn="${esc(x.it.id)}" title="${esc(where)}">• ${esc(x.text)}<small>${esc(path.slice(0, -1).join(' › '))}</small>${btns ? `<span class="fix">${btns}</span>` : ''}</div>`;
+    const v = x.it.view, fixed = x.it.kind === 'field' && v.isFixedText;
+    const nm = fixed ? `“${v.get('prompt')}”` : (x.it.kind === 'field' && v.get('table') ? `${v.get('table')}.${v.get('name')}` : v.get('name') || v.get('prompt'));
+    const kindName = x.it.kind === 'field' ? (fixed ? 'Text' : 'Fält') : x.it.kind === 'window' ? 'Fönster' : 'Ram';
+    return `<div class="go" data-warn="${esc(x.it.id)}" title="${esc(x.text + '\n' + where)}"><span class="wk">${kindName}</span> <b class="wn">${esc(nm)}</b><span class="wm">${esc(x.msg)}</span><small>${esc(path.slice(0, -1).join(' › '))}</small>${btns ? `<span class="fix">${btns}</span>` : ''}</div>`;
   }).join('') : '<span class="muted">Inga</span>';
 }
 
@@ -3808,7 +3814,7 @@ Koordinater i pt, absoluta på sidan. Typsnitt i set(): face, size (pt), bold, i
       $('#sqlSprak').value = sprakkod ?? d.sp ?? lastSql.sp;
       return sqlText();
     },
-    warnings: () => (need(), [...document.querySelectorAll('#warnings div')].map((d) => d.textContent.replace(/^•\s*/, ''))),
+    warnings: () => (need(), [...document.querySelectorAll('#warnings > div')].map((d) => d.classList.contains('go') ? d.title.split('\n')[0] : d.textContent.replace(/^•\s*/, ''))),
     preview(on = true) {
       setMode(on ? 'preview' : 'design');
       return preview();
