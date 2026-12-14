@@ -95,6 +95,7 @@ function stash() {
 }
 function activate(i) {
   stash();
+  home = false; document.body.classList.remove('home');
   state.active = i;
   for (const k of DOC_KEYS) state[k] = state.docs[i][k];
   rebuild();
@@ -530,6 +531,7 @@ function renderItem(it, parentGeom, z, overlay = false, row = 0) {
 let codeMode = false;
 const mode = () => (codeMode ? 'code' : preview() ? 'preview' : 'design');
 function setMode(m) {
+  home = false; document.body.classList.remove('home');
   codeMode = m === 'code';
   $('#cPreview').checked = m === 'preview';
   document.body.classList.toggle('preview', m === 'preview');
@@ -620,10 +622,35 @@ function nextChange() {
   for (let r = starts[codeCursor]; r?.dataset.chg; r = r.nextElementSibling) r.classList.add('cur');
 }
 
+// ------------------------------------------------------------------ startskärmen
+
+/** Startskärmen visas utan mall, och när man klickar på logotypen. Den öppna mallen ligger kvar. */
+let home = false;
+function showHome(on = true) {
+  home = on && !!state.tpl;
+  document.body.classList.toggle('home', home);
+  renderPage();
+  renderStatus();
+  if (on) $('#canvasWrap').scrollTo(0, 0);
+}
+function renderExamples() {
+  $('#examples').innerHTML = examples().map((x) => `<button data-example="${esc(x.id)}"><b>${esc(x.title)}</b><span>${esc(x.description)}</span></button>`).join('');
+}
+function openExample(id) {
+  const x = examples().find((e) => e.id === id);
+  if (!x || !tryLoad(x.text, null, `${x.id}.rtpl`)) return;
+  for (const o of x.overlays ?? []) addOverlay(o.text, null, o.name, `${o.name}.rtpl`);
+  activate(0);
+}
+
 function renderPage() {
   if (codeMode) renderCode();
   const page = $('#page');
-  if (!state.tpl) { page.hidden = true; $('#empty').hidden = false; return; }
+  const onHome = !state.tpl || home;
+  $('#homeBack').hidden = !state.tpl || !home;
+  if (state.tpl) $('#homeBackName').textContent = state.fileName || state.name || '';
+  $('#codeView').hidden = !codeMode || onHome;
+  if (onHome) { page.hidden = true; $('#empty').hidden = false; return; }
   $('#empty').hidden = true; page.hidden = false;
   const z = state.zoom, ps = pageSize();
   computeExplode();
@@ -941,7 +968,7 @@ function renderStatus() {
     const name = (report ? (v.sql?.name || v.name || v.fileName.replace(/\.rtpl$/i, '')) : v.name) || '(namnlös)';
     return `<button data-doc="${i}" class="${i === state.active ? 'on' : ''}" title="${report ? 'Rapportmall' : 'Överlagrad mall (pgm = mall)'}">${isDirty(i) ? '● ' : ''}<span class="kind">${report ? 'Rapport' : 'Överlagring'}</span>${esc(name)}</button>`;
   }).join('');
-  $('#ctool').hidden = !state.tpl;
+  $('#ctool').hidden = !state.tpl || home;
   const n = topSelection().length;
   document.querySelectorAll('#ctool [data-align]').forEach((b) => { b.disabled = n < (b.dataset.align.startsWith('dist') ? 3 : 2); });
   const sel = selection();
@@ -1543,6 +1570,7 @@ function onKey(e) {
   if (typing) return;
   if (e.key === '?') { e.preventDefault(); openKeys(); return; }
   if (!state.tpl) return;
+  if (home) { if (e.key === 'Escape') showHome(false); return; }
   if (codeMode) {
     if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); nextChange(); }
     else if (e.key === 'Escape') setMode('design');
@@ -1684,6 +1712,10 @@ $('#fileIn').onchange = async (e) => {
   e.target.value = '';
 };
 $('#bLoadMain').onclick = () => tryLoad($('#pasteMain').value);
+$('#bHome').onclick = () => showHome(!home);
+$('#bHomeBack').onclick = () => showHome(false);
+$('#examples').addEventListener('click', (e) => { const b = e.target.closest('[data-example]'); if (b) openExample(b.dataset.example); });
+renderExamples();
 $('#bPasteOk').onclick = () => {
   const ok = pasteMode === 'main' ? tryLoad($('#pasteText').value, $('#pasteErr'))
     : addOverlay($('#pasteText').value, $('#pasteErr'), $('#pasteName').value);

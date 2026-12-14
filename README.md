@@ -4,11 +4,15 @@ Eget verktyg för Jeeves rapportmallar (tabellen `rtpl`), som ersättning för d
 
 Förlustfri parser och serializer i TypeScript, plus en fristående webbeditor i en enda HTML-fil.
 
+> **Ansvarsfriskrivning.** Använd på egen risk. rtpl-editor är inte ett officiellt Jeeves-verktyg, och det lämnas ingen garanti för att en ändrad mall fungerar. Ta en kopia av originalet och prova den ändrade mallen i en testmiljö innan den används i produktion. Se även [LICENSE](LICENSE).
+
 Verktyget är inte en produkt från eller kopplat till Jeeves. Formatet är beskrivet utifrån hur mallarna ser ut och hur Jeeves egen mallhanterare läser dem, se [docs/rtpl-format.md](docs/rtpl-format.md). Ta alltid en kopia av mallen innan du sparar en ändring i databasen.
 
 ## Webbeditorn
 
 Öppna [`web/rtpl-editor.html`](web/rtpl-editor.html) direkt i webbläsaren. Det är en fristående fil utan server och utan beroenden. Ingen mall lämnar datorn.
+
+Startskärmen har två exempelmallar att prova på, en faktura (version 26, med överlagrat sidhuvud) och en plocklista (version 23). De är påhittade och innehåller inga kunddata. Klicka på **rtpl-editor** uppe till vänster för att komma tillbaka till startskärmen; den öppna mallen ligger kvar, och **Tillbaka till mallen** eller `Esc` tar dig dit igen.
 
 1. Klistra in kolumnen `template` ur `rtpl`, eller dra in en `.rtpl`-fil.
 2. Mallen ritas i skala, i punkter. Klicka i ytan eller i trädet för att markera.

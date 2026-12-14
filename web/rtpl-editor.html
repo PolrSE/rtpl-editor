@@ -113,6 +113,16 @@
   #ctool .rows input { width: 46px; border: 1px solid var(--line2); border-radius: 4px; padding: 1px 4px; }
   #empty { max-width: 640px; margin: 32px auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 22px 24px; }
   #empty h2 { margin-top: 0; font-size: 17px; font-weight: 600; }
+  h1 .logo { all: unset; cursor: pointer; font: inherit; border-radius: 4px; padding: 0 4px; margin: 0 -4px; }
+  h1 .logo:hover { background: var(--hover); }
+  h1 .logo:focus-visible { outline: 2px solid var(--accent); }
+  #homeBack { display: flex; gap: 10px; align-items: center; margin: -4px 0 16px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+  #examples { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
+  #examples button { all: unset; box-sizing: border-box; cursor: pointer; border: 1px solid var(--line2); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+  #examples button:hover { border-color: var(--accent); background: var(--accent-soft); }
+  #examples b { font-size: 13px; }
+  #empty .disclaimer { margin: 18px 0 6px; padding: 8px 10px; border-radius: 6px; background: rgba(217,164,0,.10); border: 1px solid rgba(217,164,0,.35); font-size: 12px; line-height: 1.45; }
+  #examples span { font-size: 12px; color: var(--muted); line-height: 1.4; }
   #empty textarea, .modal textarea { width: 100%; height: 240px; font: 12px/1.35 Consolas, monospace; border: 1px solid var(--line2); border-radius: var(--r); padding: 8px; }
   #recent table td { padding: 6px 0; border-top: 1px solid var(--line); }
   #page { position: relative; margin: 20px auto 40px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 0 0 1px rgba(0,0,0,.04); }
@@ -204,7 +214,9 @@
   /* linjaler, panorering, guider, högerklick */
   #stage { position: relative; min-height: 0; min-width: 0; }
   #stage #canvasWrap { position: absolute; inset: 0; }
-  body.code #canvasWrap, body.code #rulerTop, body.code #rulerLeft, body.code #rulerCorner { display: none !important; }
+  body.code:not(.home) #canvasWrap, body.code #rulerTop, body.code #rulerLeft, body.code #rulerCorner { display: none !important; }
+  body.home #rulerTop, body.home #rulerLeft, body.home #rulerCorner { display: none !important; }
+  body.home #stage #canvasWrap { inset: 0; }
   #codeView { position: absolute; inset: 0; overflow: auto; background: var(--panel); font-size: 12px; }
   #codeView .codebar { position: sticky; top: 0; z-index: 2; display: flex; gap: 12px; align-items: center; padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
   #codeView .codebar label { display: flex; gap: 4px; align-items: center; }
@@ -252,7 +264,7 @@
 </head>
 <body>
 <header>
-  <h1>rtpl-editor</h1>
+  <h1><button id="bHome" class="logo" title="Startskärmen">rtpl-editor</button></h1>
   <div class="menu left" id="mnuOpen"><button><span data-i="file"></span>Öppna<span data-i="down"></span></button>
     <div class="list">
       <button id="bOpen"><span data-i="paste"></span>Klistra in mall…<span class="kb">Ctrl+V</span></button>
@@ -335,12 +347,17 @@
       <button class="ghost" id="zoomIn" title="Zooma in"><span data-i="plus"></span></button>
     </div>
     <div id="empty">
+      <div id="homeBack" hidden><button id="bHomeBack" class="primary">Tillbaka till mallen</button><span class="muted" id="homeBackName"></span></div>
       <h2>Öppna en rtpl-mall</h2>
       <p class="muted">Kopiera kolumnen <code>template</code> ur tabellen <code>rtpl</code> och klistra in här, eller dra in en <code>.rtpl</code>-fil.
         Allt körs lokalt i webbläsaren. Inget skickas någonstans.</p>
       <textarea id="pasteMain" aria-label="Mall att öppna" placeholder="{26,0,0,…"></textarea>
       <div style="display:flex;justify-content:flex-end;margin-top:8px"><button id="bLoadMain" class="primary">Öppna</button></div>
+      <h3 style="margin:18px 0 6px">Exempel</h3>
+      <p class="muted" style="margin:0 0 8px;font-size:12px">Påhittade mallar att prova editorn på. Termer och tabeller är exempel och finns inte nödvändigtvis i Jeeves.</p>
+      <div id="examples"></div>
       <div id="recent"></div>
+      <p class="disclaimer"><b>Ansvarsfriskrivning.</b> Använd på egen risk. rtpl-editor är inte ett officiellt Jeeves-verktyg, och det lämnas ingen garanti för att en ändrad mall fungerar. Ta en kopia av originalet och prova den ändrade mallen i en testmiljö innan den används i produktion.</p>
       <p class="muted" style="font-size:12px">Tryck <kbd>?</kbd> för alla kortkommandon.</p>
     </div>
     <div id="page" hidden></div>
@@ -942,6 +959,160 @@ class RtplTemplate {
   }
 }
 
+// Exempelmallar för startskärmen. Byggda för hand i rtpl-formatet; inga kunddata.
+// Termer och tabeller är påhittade exempel och behöver inte finnas i en riktig Jeeves-nod.
+
+                                                                                    
+                                                                                                            
+
+const q = (s        ) => (/[,{}"]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+
+/** Typsnittsblocket, 16 värden (LOGFONT + två egna). */
+function font({ size = 10, bold = false, italic = false, face = 'Arial' }          = {})         {
+  return [-Math.round((size * 4) / 3), 0, -size, 0, 0, bold ? 700 : 400, italic ? 255 : 0, 0, 0, 0, 3, 2, 1, 34, face, 0].join(',');
+}
+
+class Builder {
+           version        ;
+  constructor(version        ) { this.version = version; }
+
+  /** Fast text: bredd i pt, höjd i pt i IsLinked. */
+  text(s        , x        , y        , w        , o           = {})         {
+    const fill = this.version >= 26 ? ' ,0,' : '';
+    return `{,,${q(s)},${x},${y},${w},${o.right ? 'N' : 'Y'},${o.invisible ? 'Y' : 'N'},${o.height ?? Math.round((o.size ?? 10) * 1.4)},N,${fill}N,N,0,\n${o.frame ?? 0},1,0,-1,${font(o)}}`;
+  }
+
+  /** Datafält: längd i tecken. */
+  data(name        , table        , prompt        , x        , y        , len        , o           = {})         {
+    const fill = this.version >= 26 ? ' ,0,' : '';
+    return `{${name},${table},${q(prompt)},${x},${y},${len},${o.right ? 'N' : 'Y'},${o.invisible ? 'Y' : 'N'},N,N,${fill}N,N,1,\n${o.frame ?? 0},1,0,-1,${font(o)}}`;
+  }
+
+  /** NoName-fält: platshållare för en tabell i noden. */
+  noName(table        , x        , y        )         {
+    return this.data('NoName', table, 'Prompt', x, y, 0);
+  }
+
+  /** Fönster. scroll: 0 fast position, 1 vertikal skroll. */
+  window(name        , prompt        , x        , y        , w        , h        , fields          ,
+    { scroll = 0, level = 2, before = 0, between = 0, invisible = false, frame = 0 } = {})         {
+    const head = `{${name},${q(prompt)},${x},${y},${w},${h},\n${frame},1,0,${font()},${scroll},${before},${between},0,0,0,${level},N,${invisible ? 'Y' : 'N'}`;
+    return head + fields.map((f) => '\n' + f).join('') + '\n';
+  }
+
+  frame(name        , x        , y        , w        , h        , windows          , frameType = 0)         {
+    return `{${this.version},${name},${x},${y},${w},${h},${frameType},1,4,N\n${windows.join('}')}}}`;
+  }
+
+  /** Rapportmall: huvud, överlagringar och en kopia. */
+  report(frames          , overlays           = [])         {
+    const fontBlock = this.version >= 25 ? '0,0,0,0,0,0,0,0,0,0,0,0,0,0,,0,' : '';
+    const fontList = this.version >= 24 ? '{},' : '';
+    return `{${this.version},${fontBlock}${fontList},,1,7,9,2970,2100,-3,1,1,0,0,,1,1,14,0,0,0,\n{${overlays.map(q).join(',')}}\n{Original\n${frames.join('\n')}\n}\n}\n`;
+  }
+
+  /** Överlagrad mall (pgm = mall): toppnivån är en ram. */
+  overlay(x        , y        , w        , h        , windows          )         {
+    return `${this.version},Frame,${x},${y},${w},${h},0,1,4,N\n${windows.join('}')}}\n`;
+  }
+}
+
+function invoice()                                      {
+  const b = new Builder(26);
+  const head = b.frame('Frame_rfaktfh', 34, 110, 527, 160, [
+    b.window('rfaktfh', 'Fakturahuvud', 34, 110, 527, 160, [
+      b.text('FAKTURA', 380, 112, 120, { size: 16, bold: true }),
+      b.text('Fakturanummer', 380, 140, 80, { size: 8 }), b.data('faktnr', 'fh', 'Fakturanr', 470, 140, 10, { size: 8 }),
+      b.text('Fakturadatum', 380, 153, 80, { size: 8 }), b.data('faktdat', 'fh', 'Fakturadatum', 470, 153, 10, { size: 8 }),
+      b.text('Förfallodatum', 380, 166, 80, { size: 8 }), b.data('forfdat', 'fh', 'Förfallodatum', 470, 166, 10, { size: 8 }),
+      b.text('Kundnummer', 380, 179, 80, { size: 8 }), b.data('ftgnr', 'fh', 'Kundnr', 470, 179, 10, { size: 8 }),
+      b.text('Er referens', 380, 192, 80, { size: 8 }), b.data('kundref', 'fh', 'Er referens', 470, 192, 16, { size: 8 }),
+      b.data('ftgnamn', 'kus', 'Kundnamn', 60, 140, 30, { size: 10, bold: true }),
+      b.data('fr_postadr', '__func', 'Postadress', 60, 155, 30),
+      b.data('fr_postnr_ort', '__func', 'Postnr och ort', 60, 168, 30),
+      b.noName('fh', 34, 110), b.noName('kus', 34, 110),
+    ]),
+  ]);
+  const rows = b.frame('Frame_rfaktoru', 34, 290, 527, 390, [
+    b.window('rfaktorh', 'Radrubriker', 34, 290, 527, 18, [
+      b.text('Artikelnr', 36, 292, 70, { size: 8, bold: true }), b.text('Benämning', 110, 292, 200, { size: 8, bold: true }),
+      b.text('Antal', 330, 292, 50, { size: 8, bold: true, right: true }), b.text('À-pris', 400, 292, 60, { size: 8, bold: true, right: true }),
+      b.text('Belopp', 480, 292, 78, { size: 8, bold: true, right: true }),
+    ], { level: 3, frame: 1 }),
+    b.window('rfaktoru', 'Fakturarad', 34, 310, 527, 14, [
+      b.data('artnr', 'fkr', 'Artikelnr', 36, 311, 12, { size: 8 }), b.data('artbeskr', 'fkr', 'Benämning', 110, 311, 40, { size: 8 }),
+      b.data('levantal', 'fkr', 'Antal', 330, 311, 8, { size: 8, right: true }), b.data('pris', 'fkr', 'À-pris', 400, 311, 10, { size: 8, right: true }),
+      b.data('belopp', 'fkr', 'Belopp', 480, 311, 12, { size: 8, right: true }),
+    ], { scroll: 1, level: 4, before: 2 }),
+    b.window('rfaktorutx', 'Fakturarad, fritext', 34, 310, 527, 12, [
+      b.data('radtext', 'fkr', 'Radtext', 110, 311, 60, { size: 8, italic: true }),
+    ], { scroll: 1, level: 4 }),
+  ], 1);
+  const foot = b.frame('Frame_rfaktft', 34, 700, 527, 90, [
+    b.window('rfaktft', 'Summering', 34, 700, 527, 90, [
+      b.text('Netto', 380, 706, 80, { size: 9 }), b.data('nettobelopp', 'fh', 'Netto', 470, 706, 12, { size: 9, right: true }),
+      b.text('Moms', 380, 720, 80, { size: 9 }), b.data('momsbelopp', 'fh', 'Moms', 470, 720, 12, { size: 9, right: true }),
+      b.text('Att betala', 380, 738, 80, { size: 11, bold: true }), b.data('faktsumma', 'fh', 'Att betala', 470, 738, 12, { size: 11, bold: true, right: true }),
+      b.text('Betalningsvillkor', 40, 706, 100, { size: 8 }), b.data('betvillkbeskr', 'fh', 'Betalningsvillkor', 140, 706, 30, { size: 8 }),
+      b.text('Sida', 40, 770, 30, { size: 8 }), b.data('nextreportpageno', '__func', 'Sida', 70, 770, 4, { size: 8 }),
+      b.data('intern_kontroll', 'fh', 'Bara för beräkning', 300, 770, 10, { size: 8, invisible: true }),
+    ]),
+  ]);
+  const report = b.report([head, rows, foot], ['Exempel sidhuvud']);
+  const o = new Builder(26);
+  const overlay = o.overlay(34, 24, 527, 70, [
+    o.window('logo', 'Avsändare', 34, 24, 527, 70, [
+      o.text('Exempelbolaget AB', 40, 30, 220, { size: 18, bold: true }),
+      o.text('Exempelgatan 1', 40, 56, 200, { size: 8 }),
+      o.text('123 45 Exempelstad', 40, 67, 200, { size: 8 }),
+      o.text('www.exempel.se', 400, 56, 155, { size: 8, right: true }),
+    ]),
+  ]);
+  return { report, overlay };
+}
+
+function pickList()         {
+  const b = new Builder(23);
+  const head = b.frame('Frame_rplockh', 34, 30, 527, 110, [
+    b.window('rplockh', 'Plocklista, huvud', 34, 30, 527, 110, [
+      b.text('PLOCKLISTA', 40, 34, 160, { size: 16, bold: true }),
+      b.text('Ordernr', 40, 66, 70, { size: 8 }), b.data('ordernr', 'oh', 'Ordernr', 120, 66, 10),
+      b.text('Leveransdatum', 40, 80, 70, { size: 8 }), b.data('ordlevdat', 'oh', 'Leveransdatum', 120, 80, 10),
+      b.text('Kund', 40, 94, 70, { size: 8 }), b.data('ftgnamn', 'kus', 'Kund', 120, 94, 30),
+      b.text('Leveranssätt', 330, 66, 80, { size: 8 }), b.data('levsattbeskr', 'oh', 'Leveranssätt', 420, 66, 20),
+      b.text('Sida', 470, 34, 30, { size: 8 }), b.data('nextreportpageno', '__func', 'Sida', 500, 34, 4, { size: 8 }),
+    ]),
+  ]);
+  const rows = b.frame('Frame_rplockr', 34, 150, 527, 640, [
+    b.window('rplockrh', 'Radrubriker', 34, 150, 527, 16, [
+      b.text('Lagerplats', 36, 152, 70, { size: 8, bold: true }), b.text('Artikelnr', 110, 152, 80, { size: 8, bold: true }),
+      b.text('Benämning', 200, 152, 200, { size: 8, bold: true }), b.text('Antal', 420, 152, 50, { size: 8, bold: true, right: true }),
+      b.text('Plockat', 490, 152, 60, { size: 8, bold: true }),
+    ], { level: 3, frame: 1 }),
+    b.window('rplockr', 'Plockrad', 34, 168, 527, 16, [
+      b.data('lagplats', 'olr', 'Lagerplats', 36, 170, 10, { size: 9 }), b.data('artnr', 'olr', 'Artikelnr', 110, 170, 14, { size: 9 }),
+      b.data('artbeskr', 'olr', 'Benämning', 200, 170, 36, { size: 9 }), b.data('ordantal', 'olr', 'Antal', 420, 170, 8, { size: 9, right: true }),
+      b.text('________', 490, 170, 60, { size: 9 }),
+    ], { scroll: 1, level: 4, between: 2 }),
+  ]);
+  return b.report([head, rows]);
+}
+
+                                                                                                                                      
+
+/** Exempelmallarna, i den ordning de visas. */
+function examples()            {
+  const inv = invoice();
+  return [
+    {
+      id: 'faktura', title: 'Faktura', text: inv.report,
+      description: 'Version 26 med ett överlagrat sidhuvud, rader i två skrollfönster ovanpå varandra, ett osynligt fält och NoName-fält.',
+      overlays: [{ name: 'Exempel sidhuvud', text: inv.overlay }],
+    },
+    { id: 'plocklista', title: 'Plocklista', text: pickList(), description: 'Version 23 med rubrik, radrubriker och ett skrollfönster per plockrad.' },
+  ];
+}
+
 // ===================== editor (web/app.js) =====================
 // rtpl-editor – webbgränssnitt. Bakas in i rtpl-editor.html av web/build.mjs.
 // Använder parsern (parse, serialize, structure, RtplTemplate …) som ligger före i samma <script>.
@@ -1040,6 +1211,7 @@ function stash() {
 }
 function activate(i) {
   stash();
+  home = false; document.body.classList.remove('home');
   state.active = i;
   for (const k of DOC_KEYS) state[k] = state.docs[i][k];
   rebuild();
@@ -1475,6 +1647,7 @@ function renderItem(it, parentGeom, z, overlay = false, row = 0) {
 let codeMode = false;
 const mode = () => (codeMode ? 'code' : preview() ? 'preview' : 'design');
 function setMode(m) {
+  home = false; document.body.classList.remove('home');
   codeMode = m === 'code';
   $('#cPreview').checked = m === 'preview';
   document.body.classList.toggle('preview', m === 'preview');
@@ -1565,10 +1738,35 @@ function nextChange() {
   for (let r = starts[codeCursor]; r?.dataset.chg; r = r.nextElementSibling) r.classList.add('cur');
 }
 
+// ------------------------------------------------------------------ startskärmen
+
+/** Startskärmen visas utan mall, och när man klickar på logotypen. Den öppna mallen ligger kvar. */
+let home = false;
+function showHome(on = true) {
+  home = on && !!state.tpl;
+  document.body.classList.toggle('home', home);
+  renderPage();
+  renderStatus();
+  if (on) $('#canvasWrap').scrollTo(0, 0);
+}
+function renderExamples() {
+  $('#examples').innerHTML = examples().map((x) => `<button data-example="${esc(x.id)}"><b>${esc(x.title)}</b><span>${esc(x.description)}</span></button>`).join('');
+}
+function openExample(id) {
+  const x = examples().find((e) => e.id === id);
+  if (!x || !tryLoad(x.text, null, `${x.id}.rtpl`)) return;
+  for (const o of x.overlays ?? []) addOverlay(o.text, null, o.name, `${o.name}.rtpl`);
+  activate(0);
+}
+
 function renderPage() {
   if (codeMode) renderCode();
   const page = $('#page');
-  if (!state.tpl) { page.hidden = true; $('#empty').hidden = false; return; }
+  const onHome = !state.tpl || home;
+  $('#homeBack').hidden = !state.tpl || !home;
+  if (state.tpl) $('#homeBackName').textContent = state.fileName || state.name || '';
+  $('#codeView').hidden = !codeMode || onHome;
+  if (onHome) { page.hidden = true; $('#empty').hidden = false; return; }
   $('#empty').hidden = true; page.hidden = false;
   const z = state.zoom, ps = pageSize();
   computeExplode();
@@ -1886,7 +2084,7 @@ function renderStatus() {
     const name = (report ? (v.sql?.name || v.name || v.fileName.replace(/\.rtpl$/i, '')) : v.name) || '(namnlös)';
     return `<button data-doc="${i}" class="${i === state.active ? 'on' : ''}" title="${report ? 'Rapportmall' : 'Överlagrad mall (pgm = mall)'}">${isDirty(i) ? '● ' : ''}<span class="kind">${report ? 'Rapport' : 'Överlagring'}</span>${esc(name)}</button>`;
   }).join('');
-  $('#ctool').hidden = !state.tpl;
+  $('#ctool').hidden = !state.tpl || home;
   const n = topSelection().length;
   document.querySelectorAll('#ctool [data-align]').forEach((b) => { b.disabled = n < (b.dataset.align.startsWith('dist') ? 3 : 2); });
   const sel = selection();
@@ -2488,6 +2686,7 @@ function onKey(e) {
   if (typing) return;
   if (e.key === '?') { e.preventDefault(); openKeys(); return; }
   if (!state.tpl) return;
+  if (home) { if (e.key === 'Escape') showHome(false); return; }
   if (codeMode) {
     if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); nextChange(); }
     else if (e.key === 'Escape') setMode('design');
@@ -2629,6 +2828,10 @@ $('#fileIn').onchange = async (e) => {
   e.target.value = '';
 };
 $('#bLoadMain').onclick = () => tryLoad($('#pasteMain').value);
+$('#bHome').onclick = () => showHome(!home);
+$('#bHomeBack').onclick = () => showHome(false);
+$('#examples').addEventListener('click', (e) => { const b = e.target.closest('[data-example]'); if (b) openExample(b.dataset.example); });
+renderExamples();
 $('#bPasteOk').onclick = () => {
   const ok = pasteMode === 'main' ? tryLoad($('#pasteText').value, $('#pasteErr'))
     : addOverlay($('#pasteText').value, $('#pasteErr'), $('#pasteName').value);

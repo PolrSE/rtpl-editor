@@ -113,6 +113,16 @@
   #ctool .rows input { width: 46px; border: 1px solid var(--line2); border-radius: 4px; padding: 1px 4px; }
   #empty { max-width: 640px; margin: 32px auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 22px 24px; }
   #empty h2 { margin-top: 0; font-size: 17px; font-weight: 600; }
+  h1 .logo { all: unset; cursor: pointer; font: inherit; border-radius: 4px; padding: 0 4px; margin: 0 -4px; }
+  h1 .logo:hover { background: var(--hover); }
+  h1 .logo:focus-visible { outline: 2px solid var(--accent); }
+  #homeBack { display: flex; gap: 10px; align-items: center; margin: -4px 0 16px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+  #examples { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
+  #examples button { all: unset; box-sizing: border-box; cursor: pointer; border: 1px solid var(--line2); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+  #examples button:hover { border-color: var(--accent); background: var(--accent-soft); }
+  #examples b { font-size: 13px; }
+  #empty .disclaimer { margin: 18px 0 6px; padding: 8px 10px; border-radius: 6px; background: rgba(217,164,0,.10); border: 1px solid rgba(217,164,0,.35); font-size: 12px; line-height: 1.45; }
+  #examples span { font-size: 12px; color: var(--muted); line-height: 1.4; }
   #empty textarea, .modal textarea { width: 100%; height: 240px; font: 12px/1.35 Consolas, monospace; border: 1px solid var(--line2); border-radius: var(--r); padding: 8px; }
   #recent table td { padding: 6px 0; border-top: 1px solid var(--line); }
   #page { position: relative; margin: 20px auto 40px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 0 0 1px rgba(0,0,0,.04); }
@@ -204,7 +214,9 @@
   /* linjaler, panorering, guider, högerklick */
   #stage { position: relative; min-height: 0; min-width: 0; }
   #stage #canvasWrap { position: absolute; inset: 0; }
-  body.code #canvasWrap, body.code #rulerTop, body.code #rulerLeft, body.code #rulerCorner { display: none !important; }
+  body.code:not(.home) #canvasWrap, body.code #rulerTop, body.code #rulerLeft, body.code #rulerCorner { display: none !important; }
+  body.home #rulerTop, body.home #rulerLeft, body.home #rulerCorner { display: none !important; }
+  body.home #stage #canvasWrap { inset: 0; }
   #codeView { position: absolute; inset: 0; overflow: auto; background: var(--panel); font-size: 12px; }
   #codeView .codebar { position: sticky; top: 0; z-index: 2; display: flex; gap: 12px; align-items: center; padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
   #codeView .codebar label { display: flex; gap: 4px; align-items: center; }
@@ -252,7 +264,7 @@
 </head>
 <body>
 <header>
-  <h1>rtpl-editor</h1>
+  <h1><button id="bHome" class="logo" title="Startskärmen">rtpl-editor</button></h1>
   <div class="menu left" id="mnuOpen"><button><span data-i="file"></span>Öppna<span data-i="down"></span></button>
     <div class="list">
       <button id="bOpen"><span data-i="paste"></span>Klistra in mall…<span class="kb">Ctrl+V</span></button>
@@ -335,12 +347,17 @@
       <button class="ghost" id="zoomIn" title="Zooma in"><span data-i="plus"></span></button>
     </div>
     <div id="empty">
+      <div id="homeBack" hidden><button id="bHomeBack" class="primary">Tillbaka till mallen</button><span class="muted" id="homeBackName"></span></div>
       <h2>Öppna en rtpl-mall</h2>
       <p class="muted">Kopiera kolumnen <code>template</code> ur tabellen <code>rtpl</code> och klistra in här, eller dra in en <code>.rtpl</code>-fil.
         Allt körs lokalt i webbläsaren. Inget skickas någonstans.</p>
       <textarea id="pasteMain" aria-label="Mall att öppna" placeholder="{26,0,0,…"></textarea>
       <div style="display:flex;justify-content:flex-end;margin-top:8px"><button id="bLoadMain" class="primary">Öppna</button></div>
+      <h3 style="margin:18px 0 6px">Exempel</h3>
+      <p class="muted" style="margin:0 0 8px;font-size:12px">Påhittade mallar att prova editorn på. Termer och tabeller är exempel och finns inte nödvändigtvis i Jeeves.</p>
+      <div id="examples"></div>
       <div id="recent"></div>
+      <p class="disclaimer"><b>Ansvarsfriskrivning.</b> Använd på egen risk. rtpl-editor är inte ett officiellt Jeeves-verktyg, och det lämnas ingen garanti för att en ändrad mall fungerar. Ta en kopia av originalet och prova den ändrade mallen i en testmiljö innan den används i produktion.</p>
       <p class="muted" style="font-size:12px">Tryck <kbd>?</kbd> för alla kortkommandon.</p>
     </div>
     <div id="page" hidden></div>

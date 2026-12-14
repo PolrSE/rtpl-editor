@@ -10,7 +10,7 @@ process.removeAllListeners('warning'); // stripTypeScriptTypes är experimentell
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(join(root, p), 'utf8');
 
-const lib = ['src/cst.ts', 'src/model.ts']
+const lib = ['src/cst.ts', 'src/model.ts', 'src/examples.ts']
   .map((p) => stripTypeScriptTypes(read(p)))
   .join('\n')
   .replace(/^\s*import[^;]*;\s*$/gm, '')
