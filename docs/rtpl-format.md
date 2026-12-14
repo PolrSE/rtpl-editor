@@ -107,7 +107,7 @@ Därefter följer ett barn med namnen på de överlagrade ramarna (`OverlayedFra
 | 6 | FrameType | 0 ingen, 1 fyrkantig, 2 rundade hörn **[kod]** |
 | 7 | PenSize | linjetjocklek |
 | 8 | CornerDiameter | hörnradie |
-| 9 | ContinuationFrame Y/N | **[kod]** sätts när mallen genereras. Ramar med taggen `outonpageoverflow` i rapportprogrammet får en kopia med Y: ramen för fortsättningssidorna (§11). N i alla 4 607 ramar i korpusen |
+| 9 | ContinuationFrame Y/N | **[kod]** sätts när mallen genereras: Y för en ram som bara ska skrivas på fortsättningssidor (taggen `outonpageoverflow` i rapportprogrammet, §11). Påverkar inte utskriften. N i alla 4 616 ramar i korpusen |
 
 Två fönster med samma namn i en ram ger "A box with this m_name already exists, discard the new box!". **[kod]**
 
@@ -280,13 +280,20 @@ Flaggan sätts när mallen genereras från rapportprogrammet. `ZFrame.InitScan` 
 | Första sidan | alla, utom ramar som har `outonpageoverflow` men inte `outonbreak` | N |
 | Fortsättningssidor | bara ramar med `outonpageoverflow` | Y |
 
-En ram med både `outonpageoverflow` och `outonbreak` hamnar alltså två gånger i mallen, en gång med N och en gång med Y. En ram med bara `outonpageoverflow` finns bara med Y. **[kod]** (JvsSvr.dll, generering och anropet till CreateFrame; namnet står inte i JvsSvr.dll, flaggan skickas som en post i ramdefinitionen till jvs01.dll)
+Rapportmotorn skickar ramen till jvs01.dll med meddelandet "skapa ram" (FTMMESSAGE 7). jvs01 letar först upp ramen på namn bland kopians ramar, med exakt och skiftlägeskänslig jämförelse. Finns den redan görs den bara till aktuell ram. Andra omgången skapar alltså ingen kopia av en ram som redan skapats i första omgången. **[kod]** Resultatet i mallen blir:
 
-I jvs01.dll lagras flaggan i ramobjektet. Den läses från mallen (`Y` → på), kopieras och skrivs tillbaka, men ingen layoutkod i jvs01.dll läser den. **[kod]** [antag] Rapportmotorn använder Y-ramen när innehållet fortsätter på en ny sida. Hur den väljer är inte spårat.
+| Taggar på ramen | I mallen |
+|---|---|
+| varken `outonpageoverflow` eller `outonbreak` | en ram, N |
+| `outonpageoverflow` och `outonbreak` | en ram, N (första omgången skapar den, andra återanvänder den) |
+| bara `outonpageoverflow` | en ram, Y (skapas bara i andra omgången) |
+
+Två ramar med samma namn i en kopia förekommer inte i korpusen. jvs01 skulle bara hitta den första. **[kod]** uppslaget, korpus
+
+**Flaggan påverkar inte utskriften.** I jvs01.dll lagras den i ramobjektet (offset 0x1B8 i TFrame). Den läses från mallen (`Y` → på), kopieras och skrivs tillbaka, men ingen annan kod läser den. Vid utskrift väljer rapportmotorn ramar på namn (FTMMESSAGE 8). När en ram skrivs styrs av taggarna i rapportprogrammet, inte av mallen. **[kod]** jvs01; [antag] att rapportmotorn inte läser flaggan själv, eftersom namnet inte finns i JvsSvr.dll
 
 ## 12. Kvar att reda ut
 
-- Hur rapportmotorn väljer mellan en rams N- och Y-version vid utskrift (§11, Fortsättningsramar).
 - Exakt vilken datanivå fönstrets Level motsvarar i rapportprogrammet.
 - Att CopyQuestion är just dialogkontroll 106 (OK-hanteraren ej spårad).
 - Svenska dialogtexter: etiketterna ovan är översättningar av de engelska; svensk språkresurs ej hittad.
