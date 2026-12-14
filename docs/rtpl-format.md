@@ -183,7 +183,9 @@ v23/v25 har 33 värden och v26 har 35. **[data]**: 124 627 + 23 474 fält med 33
 | `prompt_<tabell>` | 2801 | [antag] ledtexten för en term i tabellen |
 | `_string` | 2257 | [antag] konstant/översättningsbar text (`_s0` …) |
 
-**NoName-fält [data]:** 69 749 fält (ungefär en tredjedel) heter `NoName`, har ledtexten `Prompt` och är datafält (typ 1). 69 585 har längden 0. Det finns ett per tabell i fönstrets nod, i 1 566 fönster alla på samma punkt, och 96 % pekar på tabeller som inget annat fält i fönstret använder. [antag] Jeeves lägger in dem som markörer för nodens tabeller; med längden 0 skrivs inget ut. Editorn behandlar dem som dolda.
+**NoName-fält [data]:** 69 749 fält (ungefär en tredjedel) heter `NoName`, har ledtexten `Prompt` och är datafält (typ 1). 69 585 har längden 0. Det finns ett per tabell i fönstrets nod, i 1 566 fönster alla på samma punkt, och 96 % pekar på tabeller som inget annat fält i fönstret använder. Editorn behandlar dem som dolda.
+
+**[kod]** (JvsSvr.dll, §11): när en mall genereras från rapportprogrammet går `ZFrame.FromFrameToPrtMallGenerate` igenom fönstrets tabeller, även de som nås via many-to-one-relationer (`Jeeves_Load_TBD_From_System_Tables`), och lägger in ett fält per tabell: `GenerateField("NoName", <tabell>, "Prompt", 1, 0, len=0, 0, 0)`. De är alltså genererade markörer för vilka tabeller fönstret har tillgång till, och med längden 0 skrivs inget ut.
 
 Specialnamn: `inv_printseqno_mask`. Läsaren reagerar på det namnet både på fönster och fält. **[kod]**
 
@@ -239,11 +241,31 @@ Jeeves läsare tål dessa, så parsern gör det också och rapporterar dem som v
 - Mallen slutar innan sista `}` (3 mallar). Läsaren läser till slutet.
 - `{}` (typsnittslistan) i en v23-mall (2 mallar).
 
-## 11. Kvar att reda ut
+## 11. Rapportmotorn på servern (JvsSvr.dll)
+
+`<Jeeves-server>\JvsSvr.dll` (sha256 `714cb232…`, Delphi, x64) är rapportprogrammet. Den läser `rtpl`, kör rapporten och skickar fönster och fält till mallmotorn (`plugin\TemplEdit\Jvs32TemplateEditor.dll`) via callbacks. Underlag: strängar plus disassembly av de ställen som refererar dem (dumpbin). Ghidra hann inte analysera färdigt den 27 MB stora filen.
+
+| Fakta | Markering |
+|---|---|
+| Högst **100 överlagrade mallar** per utskrift. `ZReportTemplate.StartProcess` jämför antalet med `0x64` och avbryter med "The maximum number of overlays (…) exceeded, aborting!". | **[kod]** |
+| Mallen hämtas med `select count(*) from [<site>]..[rtpl] where … and [Name] = …`. Saknas den loggas "Missing template". Finns namnet bara under ett annat företag avbryts det med "Template not matching Company … owned by another company". | **[kod]** strängar, [antag] exakt villkor |
+| Vid sparning anropas `Jeeves_SiteRep_RTPL_Ver_Proc @c_ReportName, @c_TemplateName, @c_IntrnCoNO` om proceduren finns. Den lägger förmodligen historiken i `rtpl_ver`. | **[kod]** anrop, [antag] vad proceduren gör |
+| Mallgenerering från rapportprogrammet (`FromFrameToPrtMallGenerate` → `ZReportTemplate.GenerateWindow`/`GenerateField`): fält med taggen `HideWhenCreateRepTempl` tas inte med. Varje tabell får ett `NoName`-fält (§7). Pseudotabellerna `prompt_<tabell>` och `_string` byggs i samma steg (`ZFrameField.InitScan`). | **[kod]** |
+| `GenerateField` tar namn, tabell, ledtext och fem heltal. Loggraden är "GenerateField ( namn, tabell, ledtext, a, b, len=c, d, e". `NoName` skickas med 1, 0, 0, 0, 0. | **[kod]**, [antag] att `a` är FieldType |
+| Ramar i rapportprogrammet har egna taggar som styr sidbrytning och utskrift: `newprintdocument`, `restartpagenocount`, `noprint`, `headeronnewpage`, `headeronstartofbody`, `noheader`, `newpage`, `outonpageoverflow`, `outonbreak`, `repeatonpageoverflow`, `createnewframe`. Taggarna ligger i rapportprogrammets definition, inte i mallen. | **[kod]** |
+| Sidbrytningsfönstren heter `_PageBreak_Header`/`_PageBreak_Footer`. Ramen `Frame_pgmrub`/`_pgmrub` (programrubriken) hanteras särskilt, intill villkoret "PageNumber < 2". `Frame_Page_Frame` är sidramen. | **[kod]** strängar, [antag] att rubriken bara skrivs på sida 1 |
+| Jini-inställningen `SendTabToTemplate` påverkar hur fältvärden skickas till mallen. `var_ForcePrinter` tvingar fram en skrivare. | **[kod]** namn, [antag] effekt |
+| Utskrift till fil namnges `%s_c%d.%s`, alltså en fil per kopia (`_c1`, `_c2` …). | **[kod]** sträng |
+| XML-utskrift skriver `reportpgm`, `template`, `printer`, `nrOfCopies`, `outputProperties`, `langid` och `company` per dokument. Jini-nycklarna `XMLNoNewDocTag` och `XMLCharIgnoreList` styr formatet. | **[kod]** strängar |
+| Valet av mall per mottagare görs utanför rtpl. `jvssiteoutputproperty` (OutputPgm, OutPutTemplate, PersSign, OutputDevId, OutputNrOfCopies, OutputProperties) och `ffld.documenttype` (per `yndreport`/`yndmall`/företag, med möjliga villkor på språk, land, kundkategori, kund, leveransplats och kontakt) avgör vilken mall och skrivare som används. | **[kod]** SQL-strängar |
+
+Ramens ContinuationFrame [9] nämns inte i JvsSvr.dll. Flaggan hanteras alltså bara i mallmotorn, om den används alls.
+
+## 12. Kvar att reda ut
 
 - Ramens [9] (ContinuationFrame): vad flaggan gör vid körning.
 - Exakt vilken datanivå fönstrets Level motsvarar i rapportprogrammet.
 - Att CopyQuestion är just dialogkontroll 106 (OK-hanteraren ej spårad).
 - Svenska dialogtexter: etiketterna ovan är översättningar av de engelska; svensk språkresurs ej hittad.
-- JvsSvr.dll (utskriften på servern) är inte undersökt.
-- Spårning av skrivaren (Save) i samma DLL, för att bekräfta exakt utskriftsformat och citering av `"`.
+- Vad heltalen b, c, d och e i `GenerateField` betyder (§11). Svaret finns i mottagaren i `Jvs32TemplateEditor.dll` (`pTemplateAddField`).
+- Spårning av skrivaren (Save) i jvs01.dll, för att bekräfta exakt utskriftsformat och citering av `"`.
