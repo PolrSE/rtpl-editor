@@ -165,6 +165,12 @@ Korpustestet körs mot riktiga mallar. De ligger aldrig i repot eftersom det är
 $env:RTPL_CORPUS = 'C:\temp\rtpl'; npm test
 ```
 
+Redigeringstesterna (`test/editor.test.ts`) bygger `web/rtpl-editor.html` och kör editorn i en headless Chrome eller Edge via `window.rtplEditor`. De ändrar, flyttar, duplicerar, tar bort, kopierar och klistrar in, och kontrollerar att varje resultat är en giltig mall och att ångra ger tillbaka originalet tecken för tecken. Webbläsaren styrs direkt via DevTools-protokollet, så inga paket behövs. Hittas ingen webbläsare hoppas testerna över. Ange sökvägen själv vid behov:
+
+```powershell
+$env:RTPL_BROWSER = 'C:\Program Files\Google\Chrome\Application\chrome.exe'; npm test
+```
+
 ## Exempel
 
 ```ts

@@ -1,0 +1,245 @@
+// Redigering i editorn, körd i en riktig webbläsare via window.rtplEditor.
+// Varje test öppnar en exempelmall, redigerar och kontrollerar att resultatet är en giltig mall
+// (samma fältantal per version, inga parservarningar) och att ångra ger tillbaka originalet tecken för tecken.
+// Kräver Chrome eller Edge; sökväg kan anges med RTPL_BROWSER. Saknas webbläsare hoppas testerna över.
+import { after, before, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { RtplTemplate, fieldLength } from '../src/model.ts';
+import { examples } from '../src/examples.ts';
+import { findBrowser, openPage, type Page } from './browser.ts';
+
+const browser = findBrowser();
+const root = join(import.meta.dirname, '..');
+const [faktura, plock] = examples();
+
+/** Mallen ska gå att läsa: inga varningar och rätt antal värden i varje fönster och fält. */
+function assertValid(text: string) {
+  const t = RtplTemplate.parse(text);
+  assert.deepEqual(t.warnings, []);
+  assert.equal(t.serialize(), text);
+  const frames = t.kind === 'report' ? t.copies.flatMap((c) => c.frames) : [t.overlayFrame!];
+  for (const fr of frames) for (const w of fr.windows) {
+    assert.equal(w.count, 34, `fönstret ${w.get('name')}`);
+    for (const f of w.fields) assert.equal(f.count, fieldLength(t.version), `fält i ${w.get('name')}`);
+  }
+  return t;
+}
+
+describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge hittades (sätt RTPL_BROWSER)' }, () => {
+  let page: Page;
+  /** Anropar rtplEditor i sidan. Argumenten skickas som JSON. */
+  const ed = <T = any>(fn: string, ...args: unknown[]) =>
+    page.eval<T>(`rtplEditor.${fn}(${args.map((a) => JSON.stringify(a)).join(',')})`);
+  /** Som ed, men ger felmeddelandet om anropet kastar (annars null). */
+  const edError = (fn: string, ...args: unknown[]) =>
+    page.eval<string | null>(`(() => { try { rtplEditor.${fn}(${args.map((a) => JSON.stringify(a)).join(',')}); return null } catch (e) { return e.message } })()`);
+  const open = async (text: string) => { await ed('open', text); assert.equal(await ed('template'), text); };
+  const firstField = async () => (await ed<any[]>('find', { kind: 'field' })).find((f) => f.table && f.name && f.name !== 'NoName');
+
+  before(async () => {
+    execFileSync(process.execPath, [join(root, 'web/build.mjs')], { stdio: 'ignore' });
+    page = await openPage(browser!, pathToFileURL(join(root, 'web/rtpl-editor.html')).href);
+  });
+  after(async () => {
+    const errors = page?.errors ?? [];
+    await page?.close();
+    assert.deepEqual(errors, [], 'fel i sidan');
+  });
+
+  test('öppna mallar och läsa info', async () => {
+    for (const ex of [faktura, plock]) {
+      await open(ex.text);
+      const info = await ed('info');
+      assert.equal(info.open, true);
+      assert.equal(info.changed, false);
+      assert.ok(info.fields > 10);
+      assert.deepEqual(await ed('warnings'), []);
+    }
+  });
+
+  test('ändra ledtext med komma: citeras, ångra ger originalet', async () => {
+    await open(faktura.text);
+    const f = (await ed<any[]>('find', { kind: 'field' })).find((x) => x.prompt);
+    await ed('set', f.id, { prompt: 'Summa, kr' });
+    assert.equal((await ed('get', f.id)).props.prompt, 'Summa, kr');
+    const text = await ed<string>('template');
+    assert.ok(text.includes('"Summa, kr"'));
+    assertValid(text);
+    assert.equal(await ed('changed'), true);
+    await ed('undo');
+    assert.equal(await ed('template'), faktura.text);
+    await ed('redo');
+    assert.equal(await ed('template'), text);
+  });
+
+  test('värden som Jeeves inte kan läsa avvisas utan att mallen ändras', async () => {
+    await open(faktura.text);
+    const f = (await ed<any[]>('find', { kind: 'field' })).find((x) => x.prompt);
+    for (const bad of ['12" rör', 'a{b', 'a}b', 'rad\nbrytning', 'x'.repeat(1023)]) {
+      assert.ok(await edError('set', f.id, { prompt: bad }), `${JSON.stringify(bad).slice(0, 20)} borde avvisas`);
+      assert.equal(await ed('template'), faktura.text);
+    }
+    assert.equal(await ed('changed'), false);
+  });
+
+  test('skrivskyddade och okända egenskaper avvisas', async () => {
+    await open(faktura.text);
+    const w = (await ed<any[]>('find', { kind: 'window' }))[0];
+    assert.match((await edError('set', w.id, { level: 3 }))!, /skrivskyddad/);
+    assert.match((await edError('set', w.id, { finnsInte: 1 }))!, /Okänd egenskap/);
+    assert.equal(await ed('template'), faktura.text);
+  });
+
+  test('flytta och ändra storlek', async () => {
+    await open(plock.text);
+    const f = await firstField();
+    const moved = (await ed<any[]>('move', [f.id], 10, 5))[0];
+    assert.equal(moved.x, f.x + 10);
+    assert.equal(moved.y, f.y + 5);
+    const w = (await ed<any[]>('find', { kind: 'window' }))[0];
+    const r = await ed('resize', w.id, w.width + 20, w.height + 10);
+    assert.equal(r.width, w.width + 20);
+    assert.equal(r.height, w.height + 10);
+    assertValid(await ed('template'));
+    await ed('undo'); await ed('undo');
+    assert.equal(await ed('template'), plock.text);
+  });
+
+  test('flytta ett fönster flyttar dess fält', async () => {
+    await open(plock.text);
+    const w = (await ed<any[]>('find', { kind: 'window' })).find((x) => x.children.length);
+    const before = await ed('get', w.children[0]);
+    await ed('set', w.id, { x: w.x + 8 });
+    const after = await ed('get', w.children[0]);
+    assert.equal(after.x, before.x + 8);
+    assertValid(await ed('template'));
+  });
+
+  test('duplicera fält, fönster och ram, med varningar för dubbletter', async () => {
+    await open(plock.text);
+    const before = await ed('info');
+    const f = await firstField();
+    const nf = await ed('duplicate', f.id, { dx: 0, dy: 20 });
+    assert.equal(nf.name, f.name);
+    assert.equal((await ed('info')).fields, before.fields + 1);
+    assert.ok((await ed<string[]>('warnings')).some((x) => x.includes('två gånger')));
+    assertValid(await ed('template'));
+    await ed('undo');
+
+    const w = (await ed<any[]>('find', { kind: 'window' }))[0];
+    await ed('duplicate', w.id);
+    assert.equal((await ed('info')).windows, before.windows + 1);
+    assertValid(await ed('template'));
+    await ed('undo');
+
+    const fr = (await ed<any[]>('find', { kind: 'frame' }))[0];
+    await ed('duplicate', fr.id);
+    assert.equal((await ed('info')).frames, before.frames + 1);
+    assert.ok((await ed<string[]>('warnings')).some((x) => x.includes(`Ramen ${fr.name} finns två gånger`)));
+    await ed('undo');
+
+    assert.equal(await ed('template'), plock.text);
+    assert.deepEqual(await ed('warnings'), []);
+  });
+
+  test('ta bort och ångra', async () => {
+    await open(faktura.text);
+    const before = await ed('info');
+    const f = await firstField();
+    await ed('remove', [f.id]);
+    assert.equal((await ed('info')).fields, before.fields - 1);
+    const w = (await ed<any[]>('find', { kind: 'window' })).find((x) => x.children.length > 1);
+    await ed('remove', [w.id]);
+    assert.equal((await ed('info')).windows, before.windows - 1);
+    assertValid(await ed('template'));
+    await ed('undo'); await ed('undo');
+    assert.equal(await ed('template'), faktura.text);
+  });
+
+  test('kopiera och klistra in fält i ett annat fönster', async () => {
+    await open(plock.text);
+    const wins = (await ed<any[]>('find', { kind: 'window' })).filter((x) => x.children.length);
+    assert.ok(wins.length >= 2);
+    const payload = await ed('copy', [wins[0].children[0]]);
+    const n = (await ed('info')).fields;
+    const pasted = await ed<any[]>('paste', payload, wins[1].id);
+    assert.equal(pasted.length, 1);
+    assert.equal(pasted[0].parent, wins[1].id);
+    assert.equal((await ed('info')).fields, n + 1);
+    assertValid(await ed('template'));
+  });
+
+  test('klistra in mellan versioner (v23 → v26) ger rätt fältantal', async () => {
+    await open(plock.text);
+    const w = (await ed<any[]>('find', { kind: 'window' })).find((x) => x.children.length);
+    const payload = await ed('copy', [w.children[0]]);
+    await open(faktura.text);
+    const target = (await ed<any[]>('find', { kind: 'window' }))[0];
+    await ed('paste', payload, target.id);
+    const t = assertValid(await ed('template'));
+    assert.equal(t.version, 26);
+  });
+
+  test('ändra ordning', async () => {
+    await open(plock.text);
+    const w = (await ed<any[]>('find', { kind: 'window' })).find((x) => x.children.length > 1);
+    const first = await ed('get', w.children[0]);
+    await ed('reorder', first.id, 'last');
+    const kids = (await ed('get', w.id)).children;
+    assert.equal(kids.length, w.children.length);
+    const last = await ed('get', kids.at(-1));
+    assert.deepEqual([last.name, last.prompt, last.x, last.y], [first.name, first.prompt, first.x, first.y]);
+    assert.notEqual(await ed('template'), plock.text);
+    assertValid(await ed('template'));
+    await ed('undo');
+    assert.equal(await ed('template'), plock.text);
+  });
+
+  test('typsnitt via set()', async () => {
+    await open(faktura.text);
+    const f = await firstField();
+    await ed('set', f.id, { size: 14, bold: true });
+    const g = await ed('get', f.id);
+    assert.equal(g.font.size, 14);
+    assert.equal(g.font.bold, true);
+    assertValid(await ed('template'));
+  });
+
+  test('mallhuvudet', async () => {
+    await open(faktura.text);
+    const h = await ed('get', 'header');
+    await ed('set', 'header', { copyQuestion: !h.props.copyQuestion });
+    assert.notEqual((await ed('get', 'header')).props.copyQuestion, h.props.copyQuestion);
+    assertValid(await ed('template'));
+  });
+
+  test('överlagring öppnas bredvid rapportmallen', async () => {
+    const ov = faktura.overlays![0];
+    await open(faktura.text);
+    const docs = await ed<any[]>('openOverlay', ov.text, ov.name);
+    assert.equal(docs.length, 2);
+    assert.equal(docs[1].kind, 'överlagrad mall');
+    await ed('activate', 1);
+    assertValid(await ed('template'));
+    await ed('activate', 0);
+  });
+
+  test('SQL slutar med ROLLBACK', async () => {
+    await open(faktura.text);
+    const sql = await ed<string>('sql', { name: 'test', pgm: 'rfakt', foretagKod: '1', sprakkod: 'sv' });
+    assert.match(sql, /ROLLBACK/);
+  });
+
+  test('lägen och förhandsvisning är skrivskyddad', async () => {
+    await open(plock.text);
+    assert.equal(await ed('mode', 'code'), 'code');
+    assert.equal(await ed('mode', 'preview'), 'preview');
+    const w = (await ed<any[]>('find', { kind: 'window' })).find((x) => x.children.length);
+    const payload = await ed('copy', [w.children[0]]);
+    assert.match((await edError('paste', payload, w.id))!, /skrivskyddad/);
+    assert.equal(await ed('mode', 'design'), 'design');
+  });
+});
