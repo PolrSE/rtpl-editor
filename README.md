@@ -14,6 +14,8 @@ Verktyget är inte en produkt från eller kopplat till Jeeves. Formatet är besk
 
 Startskärmen har två exempelmallar att prova på, en faktura (version 26, med överlagrat sidhuvud) och en plocklista (version 23). De är påhittade och innehåller inga kunddata. Klicka på **rtpl-editor** uppe till vänster för att komma tillbaka till startskärmen; den öppna mallen ligger kvar, och **Tillbaka till mallen** eller `Esc` tar dig dit igen.
 
+Fliken **Varningar** listar objekt som går utanför sidan, sticker ut ur sin ram eller sitt fönster, eller finns två gånger. Klicka på en varning för att markera objektet och scrolla dit; under texten står var det ligger. Knapparna under varningen föreslår en åtgärd: flytta in på sidan, krymp till sidan, gör osynlig, flytta in i föräldern, förstora ramen eller fönstret, eller ta bort dubbletten. Allt går att ångra med Ctrl+Z.
+
 1. Klistra in kolumnen `template` ur `rtpl`, eller dra in en `.rtpl`-fil.
 2. Mallen ritas i skala, i punkter. Klicka i ytan eller i trädet för att markera.
 3. Dra för att flytta. Ramar och fönster flyttar med sitt innehåll. Handtaget nere till höger ändrar storlek.

@@ -98,6 +98,11 @@
   #tree .tag { color: var(--faint); overflow: hidden; text-overflow: ellipsis; }
   #warnPane { flex: 1; overflow: auto; padding: 4px 12px; font-size: 12.5px; }
   #warnings div { padding: 5px 0; border-bottom: 1px solid var(--line); color: var(--warn); }
+  #warnings .go { cursor: pointer; border-radius: 4px; padding: 5px 4px; margin: 0 -4px; }
+  #warnings .go:hover { background: var(--hover); }
+  #warnings .fix { display: flex; flex-wrap: wrap; gap: 4px; margin: 5px 0 0 9px; }
+  #warnings .fix button { font-size: 11px; padding: 2px 8px; color: var(--text); border: 1px solid var(--line2); }
+  #warnings small { display: block; color: var(--muted); font-size: 11px; margin: 2px 0 0 9px; }
   #warnCount { font-size: 11px; background: var(--warn-soft); color: var(--warn); border-radius: 999px; padding: 0 6px; margin-left: 4px; }
   #warnCount:empty { display: none; }
   #info { padding: 8px 12px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--muted); }
@@ -1948,6 +1953,54 @@ function renderInfo() {
   } else sc.hidden = true;
 }
 
+/** Flytta objektet (med innehåll) så att det ryms i rutan b. Är det större än b hamnar det i b:s övre vänstra hörn. */
+function fitInside(it, b) {
+  const g = realGeom(it);
+  const nx = Math.max(b.x, Math.min(g.x, b.x + b.w - g.w)), ny = Math.max(b.y, Math.min(g.y, b.y + b.h - g.h));
+  moveBy(it, Math.round(nx - g.x), Math.round(ny - g.y));
+}
+/** Korta av ram och fönster (inte fält) så att de slutar vid rutan b:s högra och nedre kant. */
+function shrinkInto(it, b) {
+  for (const x of subtree(it)) {
+    if (x.kind === 'field') continue;
+    const g = realGeom(x);
+    setSize(x, Math.min(g.w, b.x + b.w - g.x), Math.min(g.h, b.y + b.h - g.y));
+  }
+}
+/** Förstora föräldern åt höger och nedåt så att barnet ryms. */
+function growToFit(parent, it) {
+  const p = realGeom(parent), g = realGeom(it);
+  setSize(parent, Math.max(p.w, g.x + g.w - p.x), Math.max(p.h, g.y + g.h - p.y));
+}
+/** Åtgärdsförslag per varning. */
+function warnFixes(kind, it) {
+  const name = it.view.get('name') || it.view.get('prompt');
+  const page = () => ({ x: 0, y: 0, ...pageSize() });
+  if (kind === 'page') {
+    const g = realGeom(it), ps = page(), big = g.w > ps.w || g.h > ps.h;
+    return [
+    big ? { label: 'Krymp till sidan', title: 'Ramen och fönstren kortas av vid sidkanten; fälten flyttas inte',
+      run: () => change(() => { fitInside(it, { ...ps, w: Math.max(ps.w, g.w), h: Math.max(ps.h, g.h) }); shrinkInto(it, ps); }) }
+      : { label: 'Flytta in på sidan', run: () => change(() => fitInside(it, page())) },
+    ...(it.kind !== 'frame' ? [{ label: 'Gör osynlig', title: 'Jeeves skriver inte ut osynliga objekt', run: () => change(() => it.view.set('invisible', true)) }] : []),
+  ];
+  }
+  if (kind === 'parent') {
+    const g = realGeom(it), p = realGeom(it.parent);
+    const grow = g.x >= p.x && g.y >= p.y;
+    return [
+      { label: 'Flytta in', run: () => change(() => fitInside(it, realGeom(it.parent))) },
+      ...(grow ? [{ label: it.parent.kind === 'frame' ? 'Förstora ramen' : 'Förstora fönstret', run: () => change(() => growToFit(it.parent, it)) }] : []),
+    ];
+  }
+  if (kind === 'dup') return [{ label: 'Ta bort dubbletten', title: `Ta bort ${name}; Jeeves använder bara den första`, run: () => {
+    if (it.kind !== 'field' && !confirm(`Ta bort fönstret ${name} med allt innehåll?`)) return;
+    state.sel = null; state.extra = [];
+    change(() => removeNode(it.node), { structural: true });
+  } }];
+  return [];
+}
+let warnList = [];
 function renderWarnings() {
   const { tpl } = state;
   if (!tpl) { $('#warnings').textContent = '–'; return; }
@@ -1957,12 +2010,12 @@ function renderWarnings() {
     const seen = new Set();
     for (const win of fr.children) {
       const n = win.view.get('name');
-      if (seen.has(n)) w.push(`Fönstret ${n} finns två gånger i ${fr.view.get('name')}. Jeeves kastar det andra.`);
+      if (seen.has(n)) w.push({ text: `Fönstret ${n} finns två gånger i ${fr.view.get('name')}. Jeeves kastar det andra.`, it: win, kind: 'dup' });
       seen.add(n);
       const fs = new Set();
       for (const f of win.children) {
         const key = f.view.get('table') + '.' + f.view.get('name');
-        if (f.view.get('name') && fs.has(key)) w.push(`Fältet ${key} finns två gånger i ${n}. Jeeves kastar det andra.`);
+        if (f.view.get('name') && fs.has(key)) w.push({ text: `Fältet ${key} finns två gånger i ${n}. Jeeves kastar det andra.`, it: f, kind: 'dup' });
         fs.add(key);
       }
     }
@@ -1970,18 +2023,30 @@ function renderWarnings() {
   for (const it of state.items) {
     if (isHidden(it)) continue; // Jeeves parkerar ofta osynliga objekt utanför sidan
     const g = realGeom(it);
-    if (g.x < 0 || g.y < 0 || g.x + g.w > ps.w + 1 || g.y + g.h > ps.h + 1) w.push(`${it.kind === 'field' ? 'Fältet' : it.kind === 'window' ? 'Fönstret' : 'Ramen'} ${it.view.get('name') || it.view.get('prompt')} går utanför sidan`);
+    if (g.x < 0 || g.y < 0 || g.x + g.w > ps.w + 1 || g.y + g.h > ps.h + 1) {
+      const side = [g.x < 0 && 'vänster', g.y < 0 && 'över', g.x + g.w > ps.w + 1 && 'höger', g.y + g.h > ps.h + 1 && 'nedanför'].filter(Boolean).join(' och ');
+      w.push({ text: `${it.kind === 'field' ? 'Fältet' : it.kind === 'window' ? 'Fönstret' : 'Ramen'} ${it.view.get('name') || it.view.get('prompt')} går utanför sidan (${side})`, it, kind: 'page' });
+    }
   }
   const fr = focusFrame();
   if (fr) {
     const inside = (a, b) => a.x >= b.x - 0.5 && a.y >= b.y - 0.5 && a.x + a.w <= b.x + b.w + 0.5 && a.y + a.h <= b.y + b.h + 0.5;
     for (const it of subtree(fr).slice(1)) {
       if (isHidden(it)) continue;
-      if (!inside(realGeom(it), realGeom(it.parent))) w.unshift(`${it.kind === 'field' ? 'Fältet' : 'Fönstret'} ${itemLabel(it)} sticker ut ur ${it.parent.kind === 'frame' ? 'ramen' : 'fönstret ' + it.parent.view.get('name')}`);
+      if (!inside(realGeom(it), realGeom(it.parent))) w.unshift({ text: `${it.kind === 'field' ? 'Fältet' : 'Fönstret'} ${itemLabel(it)} sticker ut ur ${it.parent.kind === 'frame' ? 'ramen' : 'fönstret ' + it.parent.view.get('name')}`, it, kind: 'parent' });
     }
   }
   $('#warnCount').textContent = w.length ? String(w.length) : '';
-  $('#warnings').innerHTML = w.length ? w.slice(0, 50).map((x) => `<div>• ${esc(x)}</div>`).join('') : '<span class="muted">Inga</span>';
+  warnList = w.slice(0, 50);
+  $('#warnings').innerHTML = w.length ? warnList.map((x, i) => {
+    if (typeof x === 'string' || !x.it) return `<div>• ${esc(x.text ?? x)}</div>`;
+    const g = realGeom(x.it), path = [];
+    for (let p = x.it; p; p = p.parent) path.unshift(p.view.get('name') || p.view.get('prompt') || '–');
+    const where = `${path.join(' › ')}\nx ${Math.round(g.x)}, y ${Math.round(g.y)}, ${Math.round(g.w)} × ${Math.round(g.h)} pt\nKlicka för att visa`;
+    x.fixes = warnFixes(x.kind, x.it);
+    const btns = x.fixes.map((f, k) => `<button class="ghost" data-fix="${i}:${k}"${f.title ? ` title="${esc(f.title)}"` : ''}>${esc(f.label)}</button>`).join('');
+    return `<div class="go" data-warn="${esc(x.it.id)}" title="${esc(where)}">• ${esc(x.text)}<small>${esc(path.slice(0, -1).join(' › '))}</small>${btns ? `<span class="fix">${btns}</span>` : ''}</div>`;
+  }).join('') : '<span class="muted">Inga</span>';
 }
 
 // ------------------------------------------------------------------ projekt i webbläsaren (localStorage)
@@ -2830,6 +2895,22 @@ $('#fileIn').onchange = async (e) => {
   e.target.value = '';
 };
 $('#bLoadMain').onclick = () => tryLoad($('#pasteMain').value);
+/** Klick på en varning: markera objektet, lämna fokus om det ligger i en annan ram, visa gömt och scrolla dit. */
+$('#warnings').addEventListener('click', (e) => {
+  const fix = e.target.closest('[data-fix]')?.dataset.fix;
+  if (fix) {
+    const [i, k] = fix.split(':').map(Number), w = warnList[i];
+    if (w?.fixes?.[k]) { const id = w.it.id; w.fixes[k].run(); if (state.byId.has(id)) select(id, true); toast(`${w.fixes[k].label}: klart. Ctrl+Z ångrar.`); }
+    return;
+  }
+  const id = e.target.closest('[data-warn]')?.dataset.warn;
+  const it = id && state.byId.get(id);
+  if (!it) return;
+  if (state.focus && !inFocus(it)) exitFocus();
+  if (isHidden(it) && !$('#cInv').checked) { $('#cTreeInv').checked = $('#cInv').checked = true; renderTree(); }
+  select(id, true);
+  revealSelection();
+});
 $('#bHome').onclick = () => showHome(!home);
 $('#bHomeBack').onclick = () => showHome(false);
 $('#examples').addEventListener('click', (e) => { const b = e.target.closest('[data-example]'); if (b) openExample(b.dataset.example); });
