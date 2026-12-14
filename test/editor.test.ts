@@ -267,6 +267,24 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     assertValid(await ed('template'));
   });
 
+  test('layout: mallen öppnas i sidbredd, panelerna fälls ihop och temat byts', async () => {
+    await open(faktura.text);
+    await page.eval(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))`);
+    const fit = await page.eval<number[]>(`[document.querySelector('#page').offsetWidth, document.querySelector('#canvasWrap').clientWidth]`);
+    assert.ok(fit[0] <= fit[1], `sidan ${fit[0]} px ska rymmas i ritytan ${fit[1]} px`);
+    const w0 = await page.eval<number>(`document.querySelector('#canvasWrap').clientWidth`);
+    await page.eval(`document.querySelector('#bPanelL').click(), document.querySelector('#bPanelR').click()`);
+    const w1 = await page.eval<number>(`document.querySelector('#canvasWrap').clientWidth`);
+    assert.ok(w1 > w0 + 300, `ritytan ska bli bredare (${w0} → ${w1})`);
+    await page.eval(`document.querySelector('#bPanelL').click(), document.querySelector('#bPanelR').click()`);
+    assert.equal(await page.eval<number>(`document.querySelector('#canvasWrap').clientWidth`), w0);
+    await page.eval(`localStorage.removeItem('rtpl-editor:theme'), document.querySelector('#bTheme').click()`);
+    assert.equal(await page.eval<string>(`document.documentElement.dataset.theme`), 'dark');
+    await page.eval(`document.querySelector('#bTheme').click()`);
+    assert.equal(await page.eval<string>(`document.documentElement.dataset.theme`), 'light');
+    await page.eval(`localStorage.removeItem('rtpl-editor:theme')`);
+  });
+
   test('lägen och förhandsvisning är skrivskyddad', async () => {
     await open(plock.text);
     assert.equal(await ed('mode', 'code'), 'code');

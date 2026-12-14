@@ -7,6 +7,9 @@ const PT_PER_MM = 72 / 25.4;
 // Ikoner som inbäddad SVG (filen ska fungera utan nätverk). Ritade i Tabler-stil, 24×24.
 const ICONS = {
   chev: '<path d="m9 6 6 6-6 6"/>',
+  moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+  'panel-l': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
+  'panel-r': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>',
   file: '<path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"/>',
   paste: '<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/>',
   layers: '<path d="M12 4 4 8l8 4 8-4-8-4"/><path d="m4 12 8 4 8-4"/><path d="m4 16 8 4 8-4"/>',
@@ -837,7 +840,7 @@ function renderTree() {
 
 function renderInfo() {
   const { tpl } = state;
-  if (!tpl) { $('#info').textContent = '–'; return; }
+  if (!tpl) { $('#info').textContent = ''; $('#info').title = ''; return; }
   const ps = pageSize();
   const nF = state.items.filter((i) => i.kind === 'field').length;
   const nW = state.items.filter((i) => i.kind === 'window').length;
@@ -855,7 +858,9 @@ function renderInfo() {
     const r = reportDoc();
     if (r && state.name && !r.tpl.overlays.includes(state.name)) lines.push(`Rapportmallen pekar inte på “${state.name}”`);
   }
-  $('#info').innerHTML = lines.map(esc).join('<br>');
+  // En rad i statusfältet; hela texten i verktygstipset.
+  $('#info').textContent = lines.join(' · ');
+  $('#info').title = lines.join('\n');
 
   const sc = $('#selCopy');
   if (tpl.kind === 'report') {
@@ -1276,13 +1281,13 @@ function fieldProps(v) {
   p.push(['invisible', 'Osynligt', 'yn']);
   if (!fixed) p.push(['useAsBmp', 'Bitmappsfält', 'yn']);
   p.push(['frameType', 'Ram vid utskrift', 'enum'], ['penSize', 'Linjetjocklek', 'int'],
-    ['cornerDiameter', v.isBitmap && v.version >= 23 ? 'Bildskala (%)' : 'Hörnradie', 'int']);
+    ['cornerDiameter', v.isBitmap && v.version >= 23 ? 'Bildskala' : 'Hörnradie', 'int', v.isBitmap && v.version >= 23 ? { unit: '%' } : {}]);
   if (v.version >= 26) p.push(['fillChar', 'Utfyllnadstecken', 'text'], ['fillRight', 'Fyll till höger', 'b01']);
   return p;
 }
 const HEADER_PROPS = [
   ['printerName', 'Skrivare', 'text'], ['orientation', 'Orientering', 'enum'], ['paperSize', 'Pappersformat', 'enum'],
-  ['paperWidth', 'Pappersbredd (0,1 mm)', 'int'], ['paperLength', 'Papperslängd (0,1 mm)', 'int'], ['paperTray', 'Fack', 'int'],
+  ['paperWidth', 'Pappersbredd', 'int', { unit: '0,1 mm' }], ['paperLength', 'Papperslängd', 'int', { unit: '0,1 mm' }], ['paperTray', 'Fack', 'int'],
   ['printerColor', 'Färg', 'enum'], ['duplex', 'Dubbelsidigt', 'enum'], ['printQuality', 'Utskriftskvalitet', 'int'],
   ['copyQuestion', 'Visa utskriftsdialog vid utskrift', 'b01'], ['showGrid', 'Visa rutnät', 'b01'], ['gridSize', 'Rutnätsstorlek', 'int'],
   ['sendDocMultiple', 'SendDocMultiple', 'b01'], ['batchPrint', 'Samlad textutskrift', 'b01'],
@@ -1335,6 +1340,8 @@ function propInput(view, orig, [key, label, type, extra = {}]) {
   } else input = `<input type="${type === 'int' ? 'number' : 'text'}" data-k="${key}" data-t="${type}" value="${esc(cur)}" class="${changed}">`;
   void id;
   if (extra.readonly) input = input.replace(/^<(input|select)/, '<$1 disabled');
+  // Enheten står i rutan i stället för i etiketten, så etiketten får plats på en rad.
+  if (extra.unit) input = `<span class="unitbox">${input}<span class="unit">${esc(extra.unit)}</span></span>`;
   return { key, label, type, input, changed: !!changed, unknown: !!extra.unknown, help: helpBtn(key) };
 }
 
@@ -1548,11 +1555,22 @@ function toggleSelect(id) {
   else state.extra.push(id);
   refreshSelection();
 }
+/** Rullar ritytan så att det markerade syns, men bara om något av det ligger utanför det synliga området. */
+function revealOnPage(ids) {
+  const wrap = $('#canvasWrap'), els = ids.map((id) => document.querySelector(`#page [data-id="${CSS.escape(id)}"]`)).filter(Boolean);
+  if (!els.length) return;
+  const rs = els.map((el) => el.getBoundingClientRect()), w = wrap.getBoundingClientRect();
+  const box = { l: Math.min(...rs.map((r) => r.left)), t: Math.min(...rs.map((r) => r.top)), r: Math.max(...rs.map((r) => r.right)), b: Math.max(...rs.map((r) => r.bottom)) };
+  if (box.l >= w.left && box.r <= w.right && box.t >= w.top && box.b <= w.bottom) return;
+  const dx = box.r - box.l > w.width ? box.l - w.left - 20 : (box.l + box.r) / 2 - (w.left + w.right) / 2;
+  const dy = box.b - box.t > w.height ? box.t - w.top - 20 : (box.t + box.b) / 2 - (w.top + w.bottom) / 2;
+  wrap.scrollBy({ left: dx, top: dy, behavior: 'smooth' });
+}
 function select(id, scroll = false) {
   state.sel = id; state.extra = [];
   refreshSelection();
   if (scroll) {
-    document.querySelector(`#page [data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
+    revealOnPage([id]);
   } else {
     document.querySelector(`#tree [data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' });
   }
@@ -1863,7 +1881,12 @@ function tryLoad(text, errEl, fileName = '', { force = false } = {}) {
   state.active = -1;
   const added = libAttach();
   activate(0);
-  if (added.length) toast(`Visar ${added.join(' och ')} bakom, från biblioteket.`);
+  requestAnimationFrame(fitWidth);
+  // Meddelandet visas bara första gången. Överlagringarna står sedan i statusfältet och flikarna.
+  if (added.length && !localStorage.getItem('rtpl-editor:bgHint')) {
+    toast(`Visar ${added.join(' och ')} bakom, från biblioteket.`);
+    try { localStorage.setItem('rtpl-editor:bgHint', '1'); } catch { /* fullt */ }
+  }
   return true;
 }
 /** Lägger till en överlagrad mall bredvid den som är öppen. Den kan sedan väljas och redigeras. */
@@ -2070,7 +2093,7 @@ $('#tree').onclick = (e) => {
   const d = e.target.closest('[data-id]');
   if (!d) return;
   if (d.querySelector(':scope > .tw[data-tw]')) treeOpen.add(d.dataset.id);
-  if (e.ctrlKey || e.shiftKey || e.metaKey) toggleSelect(d.dataset.id); else select(d.dataset.id, true);
+  if (e.ctrlKey || e.shiftKey || e.metaKey) { toggleSelect(d.dataset.id); revealOnPage([state.sel, ...state.extra].filter(Boolean)); } else select(d.dataset.id, true);
 };
 $('#props').addEventListener('click', (e) => { if (e.target.closest('[data-focus]') && state.sel) enterFocus(state.sel); });
 // Dubbelklick på en rad fokuserar på dess ram. Första klicket ritar om trädet, så webbläsaren skickar inget
@@ -2093,6 +2116,7 @@ $('#props').addEventListener('click', (e) => {
   if (!b) return;
   e.preventDefault(); e.stopPropagation();
   if (!tip.hidden && tip.dataset.for === b.dataset.help) { tip.hidden = true; return; }
+  delete tip.dataset.hover;
   tip.textContent = b.dataset.help; tip.dataset.for = b.dataset.help; tip.hidden = false;
   const r = b.getBoundingClientRect(), w = Math.min(280, innerWidth - 16);
   tip.style.width = w + 'px';
@@ -2102,6 +2126,20 @@ $('#props').addEventListener('click', (e) => {
   if (r.bottom + 6 + h > innerHeight - 8) tip.style.top = (r.top - h - 6) + 'px';
 }, true);
 document.addEventListener('mousedown', (e) => { if (!e.target.closest('#helpTip, .help')) $('#helpTip').hidden = true; });
+// Håll muspekaren över en etikett en stund för att se förklaringen, utan att leta efter ?-knappen.
+let helpHover = null;
+$('#props').addEventListener('mouseover', (e) => {
+  const l = e.target.closest('td.l, .checks label');
+  const b = l?.querySelector('.help');
+  clearTimeout(helpHover);
+  if (!b || e.target.closest('input, select')) return;
+  helpHover = setTimeout(() => { if ($('#helpTip').hidden) { b.click(); $('#helpTip').dataset.hover = '1'; } }, 600);
+});
+$('#props').addEventListener('mouseout', (e) => {
+  if (e.relatedTarget && e.target.closest('td.l, .checks label')?.contains(e.relatedTarget)) return;
+  clearTimeout(helpHover);
+  if ($('#helpTip').dataset.hover) { $('#helpTip').hidden = true; delete $('#helpTip').dataset.hover; }
+});
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#helpTip').hidden) { $('#helpTip').hidden = true; e.stopPropagation(); } }, true);
 
 // Breddjusterbara sidopaneler: dra i kanten, dubbelklicka för standardbredd.
@@ -2110,9 +2148,38 @@ function setPanels(w) {
   const m = document.querySelector('main');
   if (w.l) m.style.setProperty('--lw', w.l + 'px'); else m.style.removeProperty('--lw');
   if (w.r) m.style.setProperty('--rw', w.r + 'px'); else m.style.removeProperty('--rw');
+  // Hopfällda paneler ger ritytan hela bredden. Valet sparas med bredderna.
+  m.classList.toggle('lc', !!w.lc); m.classList.toggle('rc', !!w.rc);
+  $('#bPanelL').classList.toggle('on', !w.lc); $('#bPanelR').classList.toggle('on', !w.rc);
 }
+function togglePanel(side) {
+  panels = { ...panels, [side + 'c']: !panels[side + 'c'] };
+  setPanels(panels); drawRulers();
+  try { localStorage.setItem(PANEL_KEY, JSON.stringify(panels)); } catch { /* fullt */ }
+}
+// Tema: följer systemet tills man väljer själv. Knappen växlar system → mörkt → ljust.
+const THEME_KEY = 'rtpl-editor:theme';
+const darkMq = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  const pick = localStorage.getItem(THEME_KEY) || 'system';
+  const dark = pick === 'dark' || (pick === 'system' && darkMq.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  $('#bTheme').title = `Tema: ${{ system: 'som systemet', dark: 'mörkt', light: 'ljust' }[pick]} (klicka för att byta)`;
+  $('#bTheme').classList.toggle('on', dark);
+  if (state.tpl) drawRulers();
+}
+$('#bTheme').onclick = () => {
+  const next = { system: 'dark', dark: 'light', light: 'system' }[localStorage.getItem(THEME_KEY) || 'system'];
+  try { localStorage.setItem(THEME_KEY, next); } catch { /* fullt */ }
+  applyTheme(); toast(`Tema: ${{ system: 'som systemet', dark: 'mörkt', light: 'ljust' }[next]}`);
+};
+darkMq.addEventListener('change', applyTheme);
+applyTheme();
+
 let panels = readJson(PANEL_KEY) || {};
 setPanels(panels);
+$('#bPanelL').onclick = () => togglePanel('l');
+$('#bPanelR').onclick = () => togglePanel('r');
 for (const sp of document.querySelectorAll('.split')) {
   const side = sp.dataset.side;
   sp.addEventListener('pointerdown', (e) => {
@@ -2193,6 +2260,14 @@ function fitPage() {
     if (fr) document.querySelector(`#page [data-id="${CSS.escape(fr.id)}"]`)?.scrollIntoView({ block: 'center', inline: 'center' });
     else { wrap.scrollTop = 0; wrap.scrollLeft = (wrap.scrollWidth - wrap.clientWidth) / 2; }
   });
+}
+/** Anpassa zoomen så att sidans bredd fyller ritytan. Används när en mall öppnas. */
+function fitWidth() {
+  const wrap = $('#canvasWrap');
+  if (!state.tpl || !wrap.clientWidth) return;
+  setZoom(Math.min(2, Math.floor(((wrap.clientWidth - 60) / pageSize().w) * 20) / 20));
+  zoomBeforeFocus = null; renderPage(); renderStatus();
+  requestAnimationFrame(() => { wrap.scrollTop = 0; wrap.scrollLeft = (wrap.scrollWidth - wrap.clientWidth) / 2; });
 }
 
 let pan = null;

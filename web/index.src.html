@@ -6,12 +6,25 @@
 <!-- Genererad av web/build.mjs från src/*.ts + web/app.js. Redigera inte denna fil direkt. -->
 <style>
   :root {
-    --bg: #f1f0ed; --panel: #fff; --line: #e3e1dc; --line2: #cfccc5; --text: #1f1e1c; --muted: #6f6d67; --faint: #9a978f;
+    --bg: #f1f0ed; --panel: #fff; --line: #e3e1dc; --line2: #cfccc5; --text: #1f1e1c; --muted: #5f5d57; --faint: #86837b;
     --accent: #2f6fd6; --accent-soft: #e8effb; --accent-text: #1d4f9e; --warn: #a86400; --warn-soft: #fbf0dc; --danger: #b8322a;
     --frame: #a3a097; --window: #7d9bd3; --field: #1f1e1c; --sel: #ff7a00; --hover: rgba(0,0,0,.045); --on: rgba(0,0,0,.07);
     --r: 6px;
     font: 13px/1.4 "Segoe UI", system-ui, sans-serif; color: var(--text);
   }
+  /* Mörkt läge: bara gränssnittet. Sidan är papper och förblir vit. Väljs i rubrikraden, standard följer systemet. */
+  :root[data-theme=dark] {
+    color-scheme: dark;
+    --bg: #1c1c1e; --panel: #262628; --line: #38383b; --line2: #4a4a4e; --text: #e9e7e2; --muted: #aeaba4; --faint: #85827b;
+    --accent: #6f9ef0; --accent-soft: rgba(111,158,240,.16); --accent-text: #a6c3f5; --warn: #e3a64a; --warn-soft: rgba(227,166,74,.16); --danger: #f07269;
+    --frame: #8d8a82; --hover: rgba(255,255,255,.06); --on: rgba(255,255,255,.11);
+  }
+  :root[data-theme=dark] button:hover { background: #303033; }
+  :root[data-theme=dark] button.primary, :root[data-theme=dark] button.primary:disabled { background: var(--text); border-color: var(--text); color: #1c1c1e; }
+  :root[data-theme=dark] button.primary:hover { background: #fff; }
+  :root[data-theme=dark] kbd { background: #303033; }
+  :root[data-theme=dark] #toast { background: #3a3a3e; }
+  :root[data-theme=dark] #page { box-shadow: 0 0 0 1px #000, 0 2px 10px rgba(0,0,0,.5); }
   * { box-sizing: border-box; }
   body { margin: 0; height: 100vh; display: grid; grid-template-rows: auto 1fr auto; background: var(--bg); }
   button, select, input { font: inherit; color: inherit; }
@@ -56,7 +69,11 @@
   .list .item { cursor: default; color: var(--muted); }
   .list select, .list input[type=number] { margin-left: auto; padding: 1px 4px; border: 1px solid var(--line2); border-radius: 4px; }
 
-  main { display: grid; grid-template-columns: var(--lw, 260px) minmax(0, 1fr) var(--rw, 300px); min-height: 0; }
+  main { display: grid; grid-template-columns: var(--lw, 240px) minmax(0, 1fr) var(--rw, 290px); min-height: 0; }
+  main.lc { --lw: 0px !important; } main.rc { --rw: 0px !important; }
+  main.lc > aside.left, main.rc > aside.right { display: none; }
+  main > aside.left { grid-column: 1; } main > #center { grid-column: 2; } main > aside.right { grid-column: 3; }
+  button.ptog { padding: 4px 5px; } button.ptog:not(.on) { color: var(--faint); }
   aside { background: var(--panel); min-height: 0; display: flex; flex-direction: column; position: relative; }
   .split { position: absolute; top: 0; bottom: 0; width: 7px; cursor: col-resize; z-index: 5; touch-action: none; }
   aside.left .split { right: -4px; } aside.right .split { left: -4px; }
@@ -72,6 +89,13 @@
   td.l:has(.help) { position: relative; padding-right: 24px !important; }
   td.l .help { position: absolute; right: 6px; top: 50%; margin: 0; transform: translateY(-50%); }
   .help:hover { color: var(--accent); border-color: var(--accent); }
+  /* ?-knapparna syns bara på raden under muspekaren, så panelen blir lugnare. */
+  .props .help { opacity: 0; transition: opacity .12s; }
+  .props tr:hover .help, .props label:hover .help, .props .help:focus-visible { opacity: 1; }
+  .props td.l:has(.help) { cursor: help; }
+  .unitbox { display: flex; align-items: center; border: 1px solid var(--line2); border-radius: 4px; background: var(--panel); }
+  .unitbox > input { border: 0 !important; min-width: 0; flex: 1; background: none; }
+  .unitbox .unit { color: var(--faint); font-size: 11.5px; padding: 0 6px 0 2px; white-space: nowrap; }
   #helpTip { position: fixed; z-index: 50; background: var(--panel); border: 1px solid var(--line2); border-radius: 6px; padding: 8px 10px; font: 12px/1.45 "Segoe UI", sans-serif; box-shadow: 0 6px 20px rgba(0,0,0,.15); }
   aside.left { border-right: 1px solid var(--line); }
   aside.right { border-left: 1px solid var(--line); }
@@ -109,13 +133,17 @@
   #warnings small { display: block; color: var(--muted); font-size: 11px; margin: 2px 0 0 9px; }
   #warnCount { font-size: 11px; background: var(--warn-soft); color: var(--warn); border-radius: 999px; padding: 0 6px; margin-left: 4px; }
   #warnCount:empty { display: none; }
-  #info { padding: 8px 12px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--muted); }
+  #info { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   #crumb { margin: 0 10px 6px; padding: 5px 8px; border-radius: var(--r); background: var(--accent-soft); color: var(--accent-text); font-size: 12px; display: flex; gap: 6px; align-items: center; }
   #crumb button { margin-left: auto; padding: 1px 7px; font-size: 12px; }
 
   /* yta */
   #canvasWrap { overflow: auto; min-height: 0; position: relative; }
-  #ctool { position: sticky; top: 8px; z-index: 30; margin: 8px 12px 0; display: flex; flex-wrap: wrap; gap: 2px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 3px 6px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+  #center { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  #center > #stage { flex: 1; }
+  /* Verktygsraden ligger fast ovanför ritytan, inte ovanpå sidan. */
+  #ctool { z-index: 30; display: flex; flex-wrap: wrap; gap: 2px; align-items: center; background: var(--panel); border-bottom: 1px solid var(--line); padding: 3px 8px; }
+  body.code #ctool { display: none; }
   #ctool #zoom { border: 0; background: none; padding: 2px; }
   #ctool .rows { display: none; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
   body.preview #ctool .rows { display: inline-flex; }
@@ -186,7 +214,7 @@
   .props .head b { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .props .sub { color: var(--muted); font-size: 12px; margin: 2px 0 4px; }
   .props .sec { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
-  .props .sec > .t { font-size: 11.5px; color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; }
+  .props .sec > .t { font-size: 12px; color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; }
   .props table { width: 100%; border-collapse: collapse; }
   .props td { padding: 2px 0; vertical-align: middle; }
   .props td.l { color: var(--muted); width: 46%; padding-right: 8px; font-size: 12px; }
@@ -280,6 +308,7 @@
 </head>
 <body>
 <header>
+  <button class="ghost ptog" id="bPanelL" title="Visa eller dölj strukturpanelen"><span data-i="panel-l"></span></button>
   <h1><button id="bHome" class="logo" title="Startskärmen">rtpl-editor</button></h1>
   <div class="menu left" id="mnuOpen"><button><span data-i="file"></span>Öppna<span data-i="down"></span></button>
     <div class="list">
@@ -305,6 +334,8 @@
       <button id="bCopy"><span data-i="copy"></span>Kopiera mall</button>
       <button id="bSave"><span data-i="download"></span>Ladda ner .rtpl</button>
     </div></div>
+  <button class="ghost ptog" id="bTheme" title="Tema"><span data-i="moon"></span></button>
+  <button class="ghost ptog" id="bPanelR" title="Visa eller dölj egenskapspanelen"><span data-i="panel-r"></span></button>
 </header>
 <main>
   <aside class="left">
@@ -316,52 +347,52 @@
       <div id="tree"></div>
     </div>
     <div id="warnPane" hidden><div id="warnings" class="muted">–</div></div>
-    <div id="info" class="muted">–</div>
     <div class="split" data-side="l" title="Dra för att ändra bredd, dubbelklicka för standard"></div>
   </aside>
+  <div id="center">
+    <div id="ctool" hidden>
+    <button class="ghost" id="bUndo" title="Ångra (Ctrl+Z)"><span data-i="undo"></span></button>
+    <button class="ghost" id="bRedo" title="Gör om (Ctrl+Y)"><span data-i="redo"></span></button>
+    <span class="sep"></span>
+    <button class="ghost" data-align="left" title="Justera vänster"><span data-i="al-left"></span></button>
+    <button class="ghost" data-align="hcenter" title="Centrera vågrätt"><span data-i="al-hc"></span></button>
+    <button class="ghost" data-align="right" title="Justera höger"><span data-i="al-right"></span></button>
+    <button class="ghost" data-align="top" title="Justera topp"><span data-i="al-top"></span></button>
+    <button class="ghost" data-align="vcenter" title="Centrera lodrätt"><span data-i="al-vc"></span></button>
+    <button class="ghost" data-align="bottom" title="Justera botten"><span data-i="al-bottom"></span></button>
+    <button class="ghost" data-align="distH" title="Fördela vågrätt (minst tre)"><span data-i="dist-h"></span></button>
+    <button class="ghost" data-align="distV" title="Fördela lodrätt (minst tre)"><span data-i="dist-v"></span></button>
+    <span class="sep"></span>
+    <button class="ghost" id="bDup" title="Duplicera (Ctrl+D)"><span data-i="copy"></span></button>
+    <button class="ghost" id="bDel" title="Ta bort (Delete)"><span data-i="trash"></span></button>
+    <span class="spacer"></span>
+    <span class="rows">Rader <input type="number" id="previewRows" value="5" min="1" max="50" title="Antal exempelrader i skrollfönster"></span>
+    <button class="ghost" id="bSamples" title="Egna exempelvärden per term" style="display:none">Exempeldata…</button>
+    <div class="menu" id="mnuView"><button class="ghost"><span data-i="eye"></span>Visa<span data-i="down"></span></button>
+      <div class="list">
+        <label><input type="checkbox" id="cGrid"> Rutnät</label>
+        <label title="Fäst mot rutnätet vid flytt"><input type="checkbox" id="cSnap"> Fäst mot rutnät</label>
+        <label><input type="checkbox" id="cLabels" checked> Namn på ramar och fönster</label>
+        <label title="Samma som Visa gömda i strukturen"><input type="checkbox" id="cInv"> Gömda objekt</label>
+        <label title="Skrollfönster och ramar som ligger ovanpå varandra ritas under varandra. Bara visningen ändras, inte mallen."><input type="checkbox" id="cExplode" checked> Dra isär ramar och skrollfönster</label>
+        <label title="Övriga öppna mallar i grått bakom"><input type="checkbox" id="cBg" checked> Övriga mallar bakom</label>
+        <label><input type="checkbox" id="cRulers" checked> Linjaler</label>
+        <label title="Fäst mot kanter och mittlinjer på andra objekt när du drar. Håll Ctrl för att dra fritt."><input type="checkbox" id="cGuides" checked> Smarta guider</label>
+        <hr>
+        <div class="item">Datafält visar <select id="fieldText"><option value="name">term</option><option value="prompt">ledtext</option><option value="table">tabell.term</option></select></div>
+        <button id="bSamples2">Exempeldata för förhandsvisning…</button>
+        <hr><button id="bKeys">Kortkommandon<span class="kb">?</span></button>
+      </div></div>
+    <span class="sep"></span>
+    <button class="ghost" id="zoomOut" title="Zooma ut"><span data-i="minus"></span></button>
+    <select id="zoom" title="Zoom">
+      <option value="0.75">75 %</option><option value="1">100 %</option><option value="1.25">125 %</option><option value="1.5" selected>150 %</option>
+      <option value="2">200 %</option><option value="2.5">250 %</option><option value="3">300 %</option><option value="4">400 %</option>
+    </select>
+    <button class="ghost" id="zoomIn" title="Zooma in"><span data-i="plus"></span></button>
+  </div>
   <div id="stage"><canvas id="rulerTop"></canvas><canvas id="rulerLeft"></canvas><div id="rulerCorner"></div>
   <div id="canvasWrap">
-    <div id="ctool" hidden>
-      <button class="ghost" id="bUndo" title="Ångra (Ctrl+Z)"><span data-i="undo"></span></button>
-      <button class="ghost" id="bRedo" title="Gör om (Ctrl+Y)"><span data-i="redo"></span></button>
-      <span class="sep"></span>
-      <button class="ghost" data-align="left" title="Justera vänster"><span data-i="al-left"></span></button>
-      <button class="ghost" data-align="hcenter" title="Centrera vågrätt"><span data-i="al-hc"></span></button>
-      <button class="ghost" data-align="right" title="Justera höger"><span data-i="al-right"></span></button>
-      <button class="ghost" data-align="top" title="Justera topp"><span data-i="al-top"></span></button>
-      <button class="ghost" data-align="vcenter" title="Centrera lodrätt"><span data-i="al-vc"></span></button>
-      <button class="ghost" data-align="bottom" title="Justera botten"><span data-i="al-bottom"></span></button>
-      <button class="ghost" data-align="distH" title="Fördela vågrätt (minst tre)"><span data-i="dist-h"></span></button>
-      <button class="ghost" data-align="distV" title="Fördela lodrätt (minst tre)"><span data-i="dist-v"></span></button>
-      <span class="sep"></span>
-      <button class="ghost" id="bDup" title="Duplicera (Ctrl+D)"><span data-i="copy"></span></button>
-      <button class="ghost" id="bDel" title="Ta bort (Delete)"><span data-i="trash"></span></button>
-      <span class="spacer"></span>
-      <span class="rows">Rader <input type="number" id="previewRows" value="5" min="1" max="50" title="Antal exempelrader i skrollfönster"></span>
-      <button class="ghost" id="bSamples" title="Egna exempelvärden per term" style="display:none">Exempeldata…</button>
-      <div class="menu" id="mnuView"><button class="ghost"><span data-i="eye"></span>Visa<span data-i="down"></span></button>
-        <div class="list">
-          <label><input type="checkbox" id="cGrid"> Rutnät</label>
-          <label title="Fäst mot rutnätet vid flytt"><input type="checkbox" id="cSnap"> Fäst mot rutnät</label>
-          <label><input type="checkbox" id="cLabels" checked> Namn på ramar och fönster</label>
-          <label title="Samma som Visa gömda i strukturen"><input type="checkbox" id="cInv"> Gömda objekt</label>
-          <label title="Skrollfönster och ramar som ligger ovanpå varandra ritas under varandra. Bara visningen ändras, inte mallen."><input type="checkbox" id="cExplode" checked> Dra isär ramar och skrollfönster</label>
-          <label title="Övriga öppna mallar i grått bakom"><input type="checkbox" id="cBg" checked> Övriga mallar bakom</label>
-          <label><input type="checkbox" id="cRulers" checked> Linjaler</label>
-          <label title="Fäst mot kanter och mittlinjer på andra objekt när du drar. Håll Ctrl för att dra fritt."><input type="checkbox" id="cGuides" checked> Smarta guider</label>
-          <hr>
-          <div class="item">Datafält visar <select id="fieldText"><option value="name">term</option><option value="prompt">ledtext</option><option value="table">tabell.term</option></select></div>
-          <button id="bSamples2">Exempeldata för förhandsvisning…</button>
-          <hr><button id="bKeys">Kortkommandon<span class="kb">?</span></button>
-        </div></div>
-      <span class="sep"></span>
-      <button class="ghost" id="zoomOut" title="Zooma ut"><span data-i="minus"></span></button>
-      <select id="zoom" title="Zoom">
-        <option value="0.75">75 %</option><option value="1">100 %</option><option value="1.25">125 %</option><option value="1.5" selected>150 %</option>
-        <option value="2">200 %</option><option value="2.5">250 %</option><option value="3">300 %</option><option value="4">400 %</option>
-      </select>
-      <button class="ghost" id="zoomIn" title="Zooma in"><span data-i="plus"></span></button>
-    </div>
     <div id="empty">
       <div id="homeBack" hidden><button id="bHomeBack" class="primary">Tillbaka till mallen</button><span class="muted" id="homeBackName"></span></div>
       <h2>Öppna en rtpl-mall</h2>
@@ -379,9 +410,10 @@
     </div>
     <div id="page" hidden></div>
   </div><div id="codeView" hidden></div></div>
+  </div>
   <aside class="right"><div class="split" data-side="r" title="Dra för att ändra bredd, dubbelklicka för standard"></div><div id="props" class="props"><p class="muted">Ingen mall öppnad.</p></div></aside>
 </main>
-<footer><span id="sbPos">–</span><span id="sbSel"></span><span id="projName"></span><span class="spacer"></span><span id="sbGrid"></span></footer>
+<footer><span id="sbPos">–</span><span id="sbSel"></span><span id="projName"></span><span class="spacer"></span><span id="info"></span><span id="sbGrid"></span></footer>
 
 <div class="modal" id="mPaste"><div>
   <h2 id="mPasteTitle">Klistra in mall</h2>
