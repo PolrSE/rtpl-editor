@@ -1100,9 +1100,25 @@ function select(id, scroll = false) {
 }
 
 let drag = null;
+/**
+ * Dubbelklick räknas själv: första klicket markerar och ritar om sidan, så det andra klicket hamnar på ett nytt
+ * element och webbläsaren skickar inget dblclick.
+ */
+let lastDown = { t: 0, x: 0, y: 0 };
+function isDoubleDown(e) {
+  const dbl = e.timeStamp - lastDown.t < 450 && Math.abs(e.clientX - lastDown.x) < 6 && Math.abs(e.clientY - lastDown.y) < 6;
+  lastDown = dbl ? { t: 0, x: 0, y: 0 } : { t: e.timeStamp, x: e.clientX, y: e.clientY };
+  return dbl;
+}
 function onPageDown(e) {
   if (e.button !== 0) return;
   hideCtx();
+  if (isDoubleDown(e) && !e.ctrlKey && !e.shiftKey && !e.metaKey && !e.altKey) {
+    const el = e.target.closest('[data-id]');
+    if (el) enterFocus(el.dataset.id); else if (state.focus) exitFocus();
+    e.preventDefault();
+    return;
+  }
   if (preview()) { toast('Förhandsvisningen är skrivskyddad. Stäng den för att redigera.'); return; }
   const handle = e.target.closest('[data-handle]');
   const el = e.target.closest('[data-id]');
@@ -1517,10 +1533,6 @@ $('#tree').onclick = (e) => {
   if (e.ctrlKey || e.shiftKey || e.metaKey) toggleSelect(d.dataset.id); else select(d.dataset.id, true);
 };
 $('#props').addEventListener('click', (e) => { if (e.target.closest('[data-focus]') && state.sel) enterFocus(state.sel); });
-$('#page').addEventListener('dblclick', (e) => {
-  const el = e.target.closest('[data-id]');
-  if (el) enterFocus(el.dataset.id); else if (state.focus) exitFocus();
-});
 $('#tree').addEventListener('dblclick', (e) => { const d = e.target.closest('.k-frame'); if (d) enterFocus(d.dataset.id); });
 $('#bCrumbExit').onclick = exitFocus;
 $('#props').addEventListener('click', (e) => { const b = e.target.closest('[data-align]'); if (b && !b.disabled) align(b.dataset.align); });
