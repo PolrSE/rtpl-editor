@@ -371,6 +371,13 @@ function sampleValue(v, row) {
 
 /** Datafält med UseAsBmp: Jeeves öppnar värdet som en BMP-fil och ritar bilden i stället för texten (jvs01.dll). */
 const isDataBmp = (v) => !v.isFixedText && !v.isBitmap && v.version >= 20 && v.bool('useAsBmp');
+/**
+ * Varför textinställningar inte gäller för ett fält som ritas som bild, eller ''. jvs01.dll går direkt till
+ * bildritningen för FieldType 2 och för datafält med UseAsBmp, och hoppar då över typsnitt, justering,
+ * decimaler, klippning och utfyllnad. Värdena ligger kvar i mallen.
+ */
+const imageNa = (v) => v.isBitmap ? 'Används inte för bitmappar: Jeeves ritar bilden och hoppar över textinställningarna'
+  : !v.isFixedText && isDataBmp(v) ? 'Används inte när Bitmappsfält är ikryssat: Jeeves ritar värdet som en bild och hoppar över textinställningarna' : '';
 
 function fieldText(v, row = 0) {
   if (v.isFixedText) return v.get('prompt');
@@ -1336,7 +1343,7 @@ const HELP = {
 };
 let helpKind = '';
 const helpText = (key) => HELP[`${helpKind}.${key}`] ?? HELP[key] ?? '';
-const helpBtn = (key, unknown = false) => { let t = helpText(key); if (t && unknown) t += '\n\nBetydelsen är inte säkert verifierad.'; return t ? `<button type="button" class="help" data-help="${esc(t)}" aria-label="Förklaring"></button>` : ''; };
+const helpBtn = (key, unknown = false, na = '') => { let t = helpText(key); if (t && unknown) t += '\n\nBetydelsen är inte säkert verifierad.'; if (na) t = (t ? t + '\n\n' : '') + na + '. Värdet ligger kvar i mallen.'; return t ? `<button type="button" class="help" data-help="${esc(t)}" aria-label="Förklaring"></button>` : ''; };
 
 // [nyckel, etikett, typ, extra]  typ: text | int | yn (Y/N) | b01 (0/1) | enum
 const FRAME_PROPS = [
@@ -1354,7 +1361,7 @@ const WINDOW_PROPS = [
   ['frameType', 'Ram vid utskrift', 'enum'], ['penSize', 'Linjetjocklek', 'int'], ['cornerDiameter', 'Hörnradie', 'int'],
 ];
 function fieldProps(v) {
-  const fixed = v.isFixedText;
+  const fixed = v.isFixedText, na = imageNa(v), naX = na ? { na } : {};
   const p = [
     ['fieldType', 'Typ av fält', 'enum'],
     fixed ? ['prompt', 'Text', 'text'] : ['name', 'Term', 'text'],
@@ -1362,14 +1369,15 @@ function fieldProps(v) {
   if (!fixed) p.push(['table', 'Tabell', 'text'], ['prompt', v.isBitmap ? 'Sökväg (BMP)' : 'Ledtext', 'text']);
   p.push(['x', 'X', 'int'], ['y', 'Y', 'int'], ['length', fixed ? 'Bredd (pt)' : 'Längd (tecken)', 'int']);
   if (fixed) p.push(['isLinked', 'Höjd (pt)', 'int']);
-  else p.push(['leftJustification', 'Vänsterjusterad', 'yn'], ['isLinked', 'Länka vid utskrift', 'yn'],
-    ['suppressOnZero', 'Undertryck vid noll', 'yn'], ['clipText', 'Klipp text vid utskrift', 'yn'],
-    ['decimalControl', 'Decimalnollekontroll', 'int']);
+  else p.push(['leftJustification', 'Vänsterjusterad', 'yn', naX], ['isLinked', 'Länka vid utskrift', 'yn'],
+    ['suppressOnZero', 'Undertryck vid noll', 'yn'], ['clipText', 'Klipp text vid utskrift', 'yn', naX],
+    ['decimalControl', 'Decimalnollekontroll', 'int', naX]);
   p.push(['invisible', 'Osynligt', 'yn']);
-  if (!fixed) p.push(['useAsBmp', 'Bitmappsfält', 'yn']);
+  // UseAsBmp läses bara för datafält (FieldType 1). En bitmapp är redan en bild.
+  if (!fixed) p.push(['useAsBmp', 'Bitmappsfält', 'yn', v.isBitmap ? { na: 'Används inte för bitmappar: flaggan gäller bara datafält' } : {}]);
   p.push(['frameType', 'Ram vid utskrift', 'enum'], ['penSize', 'Linjetjocklek', 'int'],
     ['cornerDiameter', v.isBitmap && v.version >= 23 ? 'Bildskala' : 'Hörnradie', 'int', v.isBitmap && v.version >= 23 ? { unit: '%' } : {}]);
-  if (v.version >= 26) p.push(['fillChar', 'Utfyllnadstecken', 'text'], ['fillRight', 'Fyll till höger', 'b01']);
+  if (v.version >= 26) p.push(['fillChar', 'Utfyllnadstecken', 'text', naX], ['fillRight', 'Fyll till höger', 'b01', naX]);
   return p;
 }
 const HEADER_PROPS = [
@@ -1433,21 +1441,21 @@ function propInput(view, orig, [key, label, type, extra = {}]) {
     extra = { ...extra, unit: 'mm' };
   } else input = `<input type="${type === 'int' ? 'number' : 'text'}" data-k="${key}" data-t="${type}" value="${esc(cur)}" class="${changed}">`;
   void id;
-  if (extra.readonly) input = input.replace(/^<(input|select)/, '<$1 disabled');
+  if (extra.readonly || extra.na) input = input.replace(/^<(input|select)/, '<$1 disabled');
   // Enheten står i rutan i stället för i etiketten, så etiketten får plats på en rad.
   if (extra.unit) input = `<span class="unitbox">${input}<span class="unit">${esc(extra.unit)}</span></span>`;
-  return { key, label, type, input, changed: !!changed, unknown: !!extra.unknown, help: helpBtn(key, !!extra.unknown) };
+  return { key, label, type, input, changed: !!changed, unknown: !!extra.unknown, na: extra.na || '', help: helpBtn(key, !!extra.unknown, extra.na) };
 }
 
 /** Webbläsarens egen tooltip bara där ?-förklaringen saknas, så att två tips aldrig visas samtidigt. */
-const ttl = (c, text) => (c.help ? '' : ` title="${esc(text)}"`);
+const ttl = (c, text) => (c.help ? '' : ` title="${esc(c.na || text)}"`);
 const POS_KEYS = { x: 'X', y: 'Y', width: 'Bredd', height: 'Höjd', length: 'Längd' };
 const BORDER_KEYS = new Set(['frameType', 'penSize', 'cornerDiameter']);
 const IDENT_KEYS = new Set(['name', 'prompt', 'table', 'fieldType']);
 const sec = (title, body, right = '') => body ? `<div class="sec"><div class="t"><span>${title}</span><span>${right}</span></div>${body}</div>` : '';
 
 /** Egenskaperna i grupper: identitet, position och storlek, text, utskrift, ram och avancerat (osäkra värden). */
-function groupedProps(view, orig, props, { font, origFont, fixed } = {}) {
+function groupedProps(view, orig, props, { font, origFont, fixed, textNa = '' } = {}) {
   const cells = props.map((p) => ({ p, c: propInput(view, orig, p) })).filter((x) => x.c);
   const used = new Set();
   const take = (f) => cells.filter((x) => !used.has(x) && f(x)).map((x) => (used.add(x), x));
@@ -1458,7 +1466,7 @@ function groupedProps(view, orig, props, { font, origFont, fixed } = {}) {
   const just = take((x) => x.p[0] === 'leftJustification')[0];
   const flags = take((x) => x.p[2] === 'yn' || x.p[2] === 'b01');
   const other = take(() => true);
-  const rows = (xs) => xs.length ? `<table>${xs.map((x) => `<tr${ttl(x.c, x.c.unknown ? 'Betydelsen är inte säkert verifierad' : x.p[0])}><td class="l">${esc(x.c.label)}${x.c.help}</td><td>${x.c.input}</td></tr>`).join('')}</table>` : '';
+  const rows = (xs) => xs.length ? `<table>${xs.map((x) => `<tr${x.c.na ? ' class="na"' : ''}${ttl(x.c, x.c.unknown ? 'Betydelsen är inte säkert verifierad' : x.p[0])}><td class="l">${esc(x.c.label)}${x.c.help}</td><td>${x.c.input}</td></tr>`).join('')}</table>` : '';
   const posLabel = (x) => x.p[0] === 'isLinked' ? 'Höjd' : x.p[0] === 'length' ? (fixed ? 'Bredd' : 'Längd, tkn') : POS_KEYS[x.p[0]];
   let text = '';
   if (font) {
@@ -1467,7 +1475,7 @@ function groupedProps(view, orig, props, { font, origFont, fixed } = {}) {
     const tog = (k, ic, on, title) => `<label title="${title}"><input type="checkbox" data-font="${k}" ${on ? 'checked' : ''} class="${ch(on, o?.[k])}">${icon(ic)}</label>`;
     const left = just ? view.bool('leftJustification') : true;
     const justTog = just ? `<span class="tog${just.c.changed ? ' changed' : ''}"><label title="Vänsterjusterad"><input type="radio" name="just" data-k="leftJustification" data-t="ynv" value="Y" ${left ? 'checked' : ''}>${icon('a-left')}</label><label title="Högerjusterad"><input type="radio" name="just" data-k="leftJustification" data-t="ynv" value="N" ${left ? '' : 'checked'}>${icon('a-right')}</label></span>` : '';
-    text = sec('Text', `<div class="grid" style="grid-template-columns:1fr 80px">
+    text = sec('Text', `${textNa ? `<p class="hint na-hint">${esc(textNa)}. Värdena ligger kvar i mallen.</p>` : ''}<div class="grid" style="grid-template-columns:1fr 80px">
         <label><input type="text" list="fonts" data-font="face" value="${esc(f.face)}" class="${ch(f.face, o?.face)}" style="text-align:left"></label>
         <label><input type="number" data-font="size" value="${f.size}" min="4" max="96" class="${ch(f.size, o?.size)}"><span style="padding-right:6px">pt</span></label></div>
       <div class="tools"><span class="tog">${tog('bold', 'bold', f.bold, 'Fet')}${tog('italic', 'italic', f.italic, 'Kursiv')}${tog('underline', 'underline', f.underline, 'Understruken')}</span>${justTog}
@@ -1476,8 +1484,8 @@ function groupedProps(view, orig, props, { font, origFont, fixed } = {}) {
   }
   return `${rows(ident)}
     ${sec('Position och storlek', pos.length ? `<div class="grid">${pos.map((x) => `<label${ttl(x.c, x.c.label)}><span>${posLabel(x)}</span>${x.c.input}</label>`).join('')}</div>` : '', `${relOrigin ? 'i ramen' : 'på sidan'}, ${unitName()}`)}
-    ${text}
-    ${sec('Utskrift', rows(other) + (flags.length ? `<div class="checks">${flags.map((x) => `<label${ttl(x.c, x.p[0])}>${x.c.input}${esc(x.c.label)}${x.c.help}</label>`).join('')}</div>` : ''))}
+    ${textNa ? text.replace('<div class="sec">', '<div class="sec na">').replace(/<(input|select)\b/g, '<$1 disabled') : text}
+    ${sec('Utskrift', rows(other) + (flags.length ? `<div class="checks">${flags.map((x) => `<label${x.c.na ? ' class="na"' : ''}${ttl(x.c, x.p[0])}>${x.c.input}${esc(x.c.label)}${x.c.help}</label>`).join('')}</div>` : ''))}
     ${sec('Ram vid utskrift', rows(border))}
     ${adv.length ? `<details class="sec"><summary>Avancerat (${adv.length})</summary>${rows(adv)}${adv.filter((x) => x.p[2] === 'yn' || x.p[2] === 'b01').length ? '' : ''}<p class="hint">Värden som Jeeves sätter själv eller vars betydelse inte är helt verifierad. Se docs/rtpl-format.md.</p></details>` : ''}`;
 }
@@ -1595,7 +1603,7 @@ function renderPropsInner() {
     <div class="head"><span class="ic" title="${esc(kindTitle(it))}">${itemIcon(it)}</span><b>${esc(itemLabel(it))}</b><span class="muted">${title}</span>
       ${it.kind === 'frame' && !fr ? `<button class="ghost" data-focus="1" title="Redigera bara den här ramen (dubbelklick)" style="margin-left:auto">${icon('focus')}</button>` : ''}</div>
     ${sub ? `<div class="sub">${esc(sub)}</div>` : ''}
-    ${groupedProps(v, orig, props, { font: it.kind !== 'frame' ? v.font : null, origFont: orig?.font, fixed: it.kind === 'field' && v.isFixedText })}</div>`;
+    ${groupedProps(v, orig, props, { font: it.kind !== 'frame' ? v.font : null, origFont: orig?.font, fixed: it.kind === 'field' && v.isFixedText, textNa: it.kind === 'field' ? imageNa(v) : '' })}</div>`;
 }
 
 function onPropChange(e) {

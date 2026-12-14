@@ -267,6 +267,9 @@
   /* Bara en markering per ruta: etiketten runt ett ändrat värde bär den, inte rutan inuti. */
   .props .grid label .changed, .props .checks label .changed { box-shadow: none; }
   .props .hint { color: var(--muted); font-size: 11.5px; }
+  /* Gäller inte för fält som ritas som bild: gråat, men värdet syns och ligger kvar. */
+  .props tr.na td, .props label.na, .props .sec.na .grid, .props .sec.na .tools { opacity: .45; }
+  .props .na-hint { margin: 0 0 6px; }
   .props details > summary { cursor: pointer; font-size: 11.5px; color: var(--muted); list-style: none; display: flex; justify-content: space-between; }
   .props details > summary::after { content: "›"; transition: transform .15s; }
   .props details[open] > summary::after { transform: rotate(90deg); }

@@ -320,6 +320,23 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     assertValid(await ed('template'));
   });
 
+  test('bildfält: textinställningar gråas ut men värdena ligger kvar', async () => {
+    await open(faktura.text);
+    const f = await firstField();
+    const off = `[...document.querySelectorAll('#props [disabled]')].map((i) => i.dataset.k || i.dataset.font)`;
+    await ed('select', f.id);
+    assert.deepEqual(await page.eval<string[]>(off), []);
+    await ed('set', f.id, { useAsBmp: true });
+    await ed('select', f.id);
+    const d = await page.eval<string[]>(off);
+    for (const k of ['face', 'size', 'decimalControl', 'clipText']) assert.ok(d.includes(k), `${k} ska vara gråad`);
+    assert.ok(!d.includes('useAsBmp'), 'flaggan själv går att ändra');
+    await ed('set', f.id, { fieldType: 2 });
+    await ed('select', f.id);
+    assert.ok((await page.eval<string[]>(off)).includes('useAsBmp'));
+    assertValid(await ed('template'));
+  });
+
   test('lägen och förhandsvisning är skrivskyddad', async () => {
     await open(plock.text);
     assert.equal(await ed('mode', 'code'), 'code');
