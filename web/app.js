@@ -402,6 +402,12 @@ function renderItem(it, parentGeom, z, overlay = false, row = 0) {
     el.appendChild(lbl);
   }
   el.setAttribute('style', style);
+  if (!overlay) {
+    const kindSv = it.kind === 'frame' ? 'Ram' : it.kind === 'window' ? 'Fönster' : v.isFixedText ? 'Fast text' : v.isBitmap ? 'Bitmapp' : 'Fält';
+    el.setAttribute('role', 'button');
+    el.setAttribute('aria-label', `${kindSv} ${itemLabel(it)}, x ${g.x} y ${g.y}, ${g.w} × ${g.h} pt (${it.id})`);
+    el.setAttribute('aria-pressed', isSelected(it.id) ? 'true' : 'false');
+  }
   if (!overlay && isSelected(it.id)) {
     el.classList.add('sel');
     if (state.extra.length) el.classList.add(it.id === state.sel ? 'primary' : 'multi');
@@ -451,6 +457,14 @@ function renderPage() {
 function renderFlow(page, z) {
   const rows = Math.max(1, +$('#previewRows').value || 1);
   for (const fr of state.items.filter((i) => i.kind === 'frame')) {
+    // Sidbrytningshuvud och -fot (skrolltyp 101/102, namn med "pagebreak") skrivs bara när sidan bryts: dölj dem.
+    for (const w of fr.children) {
+      const st = w.view.int('scrollType');
+      if (![0, 1, 2].includes(st) || /pagebreak/i.test(w.view.get('name'))) {
+        const el = page.querySelector(`[data-id="${CSS.escape(w.id)}"]`);
+        if (el) el.style.visibility = 'hidden';
+      }
+    }
     const flow = fr.children.filter((w) => [1, 2].includes(w.view.int('scrollType')) && !w.view.bool('invisible') && !/pagebreak/i.test(w.view.get('name')));
     if (!flow.length) continue;
     const fg = geom(fr);
@@ -906,7 +920,21 @@ function align(op) {
   });
 }
 
+const FONT_LABELS = { face: 'Typsnitt', size: 'Storlek (pt)', color: 'Färg' };
+/** Ger varje fält i egenskapspanelen ett tillgängligt namn, så att skärmläsare och AI-agenter ser vad det är. */
+function labelInputs(box) {
+  for (const el of box.querySelectorAll('input, select')) {
+    if (el.hasAttribute('aria-label')) continue;
+    const lbl = el.closest('label');
+    const name = lbl?.title || el.closest('tr')?.querySelector('td.l')?.textContent || FONT_LABELS[el.dataset.font] || lbl?.textContent.trim() || el.title;
+    if (name) el.setAttribute('aria-label', name);
+  }
+}
 function renderProps() {
+  renderPropsInner();
+  labelInputs($('#props'));
+}
+function renderPropsInner() {
   relOrigin = null;
   const box = $('#props');
   const { tpl } = state;
@@ -1232,12 +1260,12 @@ const clean = (text) => text.replace(/\r\n/g, '\n').replace(/^﻿/, '');
 const fail = (errEl, e) => { errEl ? (errEl.textContent = e.message) : toast(e.message); return false; };
 
 /** Öppnar en mall som ny början: alla tidigare öppna mallar stängs. */
-function tryLoad(text, errEl, fileName = '') {
+function tryLoad(text, errEl, fileName = '', { force = false } = {}) {
   text = clean(text);
   if (!text.trim()) return false;
   let tpl;
   try { tpl = parseTemplate(text); } catch (e) { return fail(errEl, e); }
-  if (unsavedWork() && !confirm('Det finns ändringar som inte är sparade i databasen eller i ett projekt. Öppna ändå?')) return false;
+  if (!force && unsavedWork() && !confirm('Det finns ändringar som inte är sparade i databasen eller i ett projekt. Öppna ändå?')) return false;
   state.docs = [newDoc(text, tpl, { fileName, name: tpl.kind === 'overlay' ? fileName.replace(/\.rtpl$/i, '') : '' })];
   state.project = '';
   state.active = -1;
@@ -1939,5 +1967,199 @@ function openKeys() {
 }
 $('#bKeys').onclick = openKeys;
 
-// Felsökning och test: öppna sidan med #debug för att nå editorns tillstånd från konsolen.
-if (location.hash === '#debug') window.rtpl = { state, select, copySel, pasteObjects, hideCtx, closeModals };
+// ------------------------------------------------------------------ API för skript och AI-agenter
+
+/**
+ * window.rtplEditor: styr editorn exakt från konsolen, ett skript eller en AI-agent i webbläsaren
+ * (t.ex. Claude i Chrome) i stället för att klicka och dra. Alla ändringar går att ångra som vanligt.
+ * Objekt identifieras med id: 'frame:0', 'window:0.2', 'field:0.2.5' (index i ram, fönster, fält),
+ * eller 'header' för mallhuvudet. Id:n räknas om när objekt läggs till eller tas bort: hämta dem igen med find().
+ */
+(() => {
+  const FONT_KEYS = new Set(['face', 'size', 'bold', 'italic', 'underline', 'color']);
+  const need = () => { if (!state.tpl) throw new Error('Ingen mall är öppen. Anropa rtplEditor.open(text) först.'); };
+  const item = (id) => {
+    need();
+    const it = state.byId.get(id);
+    if (!it) throw new Error(`Hittar inget objekt med id ${id}. Hämta aktuella id:n med rtplEditor.find().`);
+    return it;
+  };
+  const val = (v, k) => { try { return v.get(k) ?? ''; } catch { return ''; } };
+  const kindSv = (it) => it.kind === 'frame' ? 'ram' : it.kind === 'window' ? 'fönster' : it.view.isFixedText ? 'fast text' : it.view.isBitmap ? 'bitmapp' : 'datafält';
+  const brief = (it) => {
+    const v = it.view, g = geom(it);
+    const o = { id: it.id, kind: it.kind, type: kindSv(it), name: val(v, 'name'), prompt: val(v, 'prompt') };
+    if (it.kind === 'field') o.table = val(v, 'table');
+    return { ...o, x: g.x, y: g.y, width: g.w, height: g.h, parent: it.parent?.id ?? null, children: it.children.map((c) => c.id) };
+  };
+  const propList = (it) => it === 'header' ? HEADER_PROPS : it.kind === 'frame' ? FRAME_PROPS : it.kind === 'window' ? WINDOW_PROPS : fieldProps(it.view);
+  const viewFor = (id) => (id === 'header' ? (need(), state.tpl.header ?? (() => { throw new Error('En överlagrad mall har inget mallhuvud.'); })()) : item(id).view);
+  const readProps = (view, list) => {
+    const o = {};
+    for (const [k, , t] of list) {
+      try { o[k] = t === 'yn' ? view.bool(k) : t === 'b01' ? !!view.int(k) : t === 'int' || t === 'enum' ? view.int(k) : view.get(k); } catch { /* finns inte i versionen */ }
+    }
+    return o;
+  };
+  /** Ändring som kastar fel i stället för att visa en toast, så att anroparen ser vad som gick fel. */
+  const edit = (fn, structural = false) => {
+    need();
+    if (preview()) throw new Error('Förhandsvisningen är skrivskyddad. Anropa rtplEditor.preview(false) först.');
+    snapshot();
+    try { fn(); } catch (e) { state.undo.pop(); load(state.tpl.serialize()); throw e; }
+    if (structural) load(state.tpl.serialize()); else renderAll();
+  };
+  const setFont = (font, k, val) => {
+    if (!font) throw new Error('Objektet har inget typsnitt.');
+    if (k === 'face') font.set('faceName', String(val));
+    if (k === 'size') { const pt = Math.max(1, Number(val) || 10); font.set('printerHeight', -Math.round(pt)); font.set('height', -Math.round(pt * 96 / 72)); }
+    if (k === 'bold') font.set('weight', val ? 700 : 400);
+    if (k === 'italic') font.set('italic', val ? 255 : 0);
+    if (k === 'underline') font.set('underline', val ? 1 : 0);
+    if (k === 'color') {
+      const h = String(val).replace('#', '');
+      if (!/^[0-9a-f]{6}$/i.test(h)) throw new Error('Färg anges som #rrggbb.');
+      font.set('color', parseInt(h.slice(0, 2), 16) | (parseInt(h.slice(2, 4), 16) << 8) | (parseInt(h.slice(4, 6), 16) << 16));
+    }
+  };
+  const ids = (x) => (Array.isArray(x) ? x : [x]);
+  const failedToast = (before) => { if (state.undo.length === before) throw new Error($('#toast').textContent || 'Det gick inte.'); };
+
+  const api = {
+    version: 1,
+    help: () => `rtplEditor ${api.version}: open(text), openOverlay(text, namn), info(), find({kind, name, table, text}), get(id), set(id, {egenskap: värde}),
+move(ids, dx, dy), resize(id, bredd, höjd), duplicate(id, {dx, dy}), remove(ids), copy(ids), paste(kopia, målId), reorder(id, 'first'|'last'),
+select(ids), selection(), undo(), redo(), template(), changed(), sql({name, pgm, foretagKod, sprakkod}), warnings(), preview(på), docs(), activate(index).
+Koordinater i pt, absoluta på sidan. Typsnitt i set(): face, size (pt), bold, italic, underline, color (#rrggbb). Se README, avsnittet om AI-agenter.`,
+
+    /** Öppnar en mall (kolumnen template ur rtpl). Ersätter de öppna mallarna utan att fråga. */
+    open(text, { fileName = '' } = {}) {
+      if (!tryLoad(String(text), { set textContent(m) { throw new Error(m); } }, fileName, { force: true })) throw new Error('Mallen är tom.');
+      return api.info();
+    },
+    /** Lägger till en överlagrad mall (pgm = mall) bakom rapportmallen. */
+    openOverlay(text, name = '') {
+      if (!addOverlay(String(text), { set textContent(m) { throw new Error(m); } }, name)) throw new Error('Det gick inte att lägga till överlagringen.');
+      return api.docs();
+    },
+    info() {
+      if (!state.tpl) return { open: false };
+      const t = state.tpl;
+      return {
+        open: true, kind: t.kind === 'overlay' ? 'överlagrad mall' : 'rapportmall', version: t.version, name: state.name || state.fileName || '',
+        copy: state.copy, copies: t.kind === 'report' ? t.copies.length : 0, overlays: t.kind === 'report' ? t.overlays : [],
+        frames: state.items.filter((i) => i.kind === 'frame').length, windows: state.items.filter((i) => i.kind === 'window').length,
+        fields: state.items.filter((i) => i.kind === 'field').length, changed: api.changed(), preview: preview(), selection: api.selection(),
+      };
+    },
+    /** Söker objekt. Alla villkor är valfria; name, table och text matchar delsträngar utan hänsyn till skiftläge. */
+    find({ kind, name, table, text, parent } = {}) {
+      need();
+      const has = (a, b) => b === undefined || String(a ?? '').toLowerCase().includes(String(b).toLowerCase());
+      return state.items.filter((it) => (!kind || it.kind === kind) && (!parent || it.parent?.id === parent)
+        && has(val(it.view, 'name'), name) && (table === undefined || (it.kind === 'field' && has(val(it.view, 'table'), table)))
+        && (text === undefined || has(val(it.view, 'prompt'), text) || has(val(it.view, 'name'), text))).map(brief);
+    },
+    /** Alla egenskaper för ett objekt ('header' ger mallhuvudet). */
+    get(id) {
+      if (id === 'header') return { id, props: readProps(viewFor(id), HEADER_PROPS) };
+      const it = item(id);
+      const o = { ...brief(it), props: readProps(it.view, propList(it)) };
+      if (it.kind !== 'frame') { const f = fontCss(it.view.font); o.font = { face: f.face, size: f.size, bold: f.bold, italic: f.italic, underline: f.underline, color: f.color }; }
+      return o;
+    },
+    /** Sätter egenskaper, med samma namn som get() ger. X och Y flyttar objektet med sitt innehåll. */
+    set(id, values) {
+      const view = viewFor(id);
+      const list = propList(id === 'header' ? 'header' : item(id));
+      const types = new Map(list.map(([k, , t]) => [k, t]));
+      edit(() => {
+        for (const [k, val] of Object.entries(values)) {
+          if (id !== 'header' && FONT_KEYS.has(k)) { setFont(view.font, k, val); continue; }
+          if (!types.has(k)) throw new Error(`Okänd egenskap ${k}. Giltiga: ${[...types.keys(), ...(id === 'header' ? [] : FONT_KEYS)].join(', ')}`);
+          const t = types.get(k);
+          if (id !== 'header' && (k === 'x' || k === 'y')) { const n = Math.round(Number(val)); moveBy(item(id), k === 'x' ? n - view.int('x') : 0, k === 'y' ? n - view.int('y') : 0); continue; }
+          view.set(k, t === 'yn' ? !!val : t === 'b01' ? (val ? 1 : 0) : t === 'int' || t === 'enum' ? Math.round(Number(val)) : String(val));
+        }
+      });
+      return api.get(id);
+    },
+    move(idList, dx = 0, dy = 0) {
+      const its = ids(idList).map(item);
+      edit(() => its.forEach((it) => moveBy(it, Math.round(dx), Math.round(dy))));
+      return its.map((it) => brief(state.byId.get(it.id)));
+    },
+    /** Bredd och höjd i pt. Ett datafält har längd i tecken, så bredden räknas om. */
+    resize(id, width, height) {
+      const it = item(id);
+      const g = geom(it);
+      edit(() => setSize(it, width ?? g.w, height ?? g.h));
+      return brief(state.byId.get(id));
+    },
+    /** Duplicerar ett objekt med innehåll, förskjutet dx/dy pt (standard 12 pt nedåt). Ger den nya kopians id. */
+    duplicate(id, { dx = 0, dy = 12 } = {}) {
+      const it = item(id);
+      edit(() => shiftNode(duplicateNode(it.node), it.kind, dx, dy), true);
+      const newId = it.kind + ':' + [...it.path.slice(0, -1), it.path.at(-1) + 1].join('.');
+      select(newId);
+      return brief(state.byId.get(newId));
+    },
+    remove(idList) {
+      const nodes = ids(idList).map((i) => item(i).node);
+      edit(() => nodes.forEach(removeNode), true);
+      return api.info();
+    },
+    /** Kopierar objekt av samma slag. Resultatet kan klistras in med paste(), även i en annan mall eller version. */
+    copy(idList) {
+      ids(idList).forEach(item);
+      selectIds(ids(idList));
+      const p = clipPayload();
+      if (!p) throw new Error('Kopiera objekt av samma slag åt gången.');
+      return p;
+    },
+    /** Klistrar in fält i ett fönster, fönster i en ram, eller ramar i kopian. Ger de nya objektens id. */
+    paste(payload, targetId) {
+      need();
+      if (preview()) throw new Error('Förhandsvisningen är skrivskyddad. Anropa rtplEditor.preview(false) först.');
+      if (targetId) select(item(targetId).id); else select(null);
+      const before = state.undo.length;
+      pasteObjects(typeof payload === 'string' ? JSON.parse(payload) : payload);
+      failedToast(before);
+      return api.selection().map((i) => brief(state.byId.get(i)));
+    },
+    /** Flyttar objektet först eller sist bland syskonen. För skrollfönster är det också utskriftsordningen. */
+    reorder(id, to = 'last') {
+      item(id);
+      selectIds([id]);
+      const before = state.undo.length;
+      reorderSel(to !== 'first');
+      failedToast(before);
+      return api.selection();
+    },
+    select(idList) { selectIds(idList ? ids(idList) : []); return api.selection(); },
+    selection: () => (state.sel ? [state.sel, ...state.extra] : []),
+    undo() { undo(); return api.info(); },
+    redo() { redo(); return api.info(); },
+    /** Mallen som text, klar att spara i kolumnen template. */
+    template: () => (need(), state.tpl.serialize()),
+    changed: () => !!state.tpl && state.tpl.serialize() !== state.original,
+    /** SQL som uppdaterar raden i rtpl, i en transaktion som slutar med ROLLBACK. */
+    sql({ name, pgm, foretagKod, sprakkod } = {}) {
+      need();
+      const d = state.sql ?? {};
+      $('#sqlName').value = name ?? d.name ?? state.name ?? '';
+      $('#sqlPgm').value = pgm ?? d.pgm ?? (state.tpl.kind === 'overlay' ? 'mall' : '');
+      $('#sqlFtg').value = foretagKod ?? d.ftg ?? lastSql.ftg;
+      $('#sqlSprak').value = sprakkod ?? d.sp ?? lastSql.sp;
+      return sqlText();
+    },
+    warnings: () => (need(), [...document.querySelectorAll('#warnings div')].map((d) => d.textContent.replace(/^•\s*/, ''))),
+    preview(on = true) {
+      document.querySelector(`#modeSeg [data-mode="${on ? 'preview' : 'design'}"]`)?.click();
+      return preview();
+    },
+    docs: () => state.docs.map((d, i) => ({ index: i, active: i === state.active, name: (i === state.active ? state.name : d.name) || '', kind: d.tpl.kind === 'overlay' ? 'överlagrad mall' : 'rapportmall' })),
+    activate(i) { if (!state.docs[i]) throw new Error(`Ingen mall med index ${i}.`); activate(i); return api.info(); },
+  };
+  window.rtplEditor = api;
+})();

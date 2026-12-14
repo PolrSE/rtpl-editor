@@ -290,7 +290,7 @@
       <h2>Öppna en rtpl-mall</h2>
       <p class="muted">Kopiera kolumnen <code>template</code> ur tabellen <code>rtpl</code> och klistra in här, eller dra in en <code>.rtpl</code>-fil.
         Allt körs lokalt i webbläsaren. Inget skickas någonstans.</p>
-      <textarea id="pasteMain" placeholder="{26,0,0,…"></textarea>
+      <textarea id="pasteMain" aria-label="Mall att öppna" placeholder="{26,0,0,…"></textarea>
       <div style="display:flex;justify-content:flex-end;margin-top:8px"><button id="bLoadMain" class="primary">Öppna</button></div>
       <div id="recent"></div>
       <p class="muted" style="font-size:12px">Tryck <kbd>?</kbd> för alla kortkommandon.</p>
@@ -304,7 +304,7 @@
 <div class="modal" id="mPaste"><div>
   <h2 id="mPasteTitle">Klistra in mall</h2>
   <div id="pasteNameRow" class="grid2" hidden><label for="pasteName">Namn (rtpl.name)</label><input type="text" id="pasteName" placeholder="t.ex. sidhuvud"></div>
-  <textarea id="pasteText"></textarea>
+  <textarea id="pasteText" aria-label="Mall att klistra in"></textarea>
   <div class="row"><span id="pasteErr" style="color:var(--danger);margin-right:auto"></span>
     <button data-close>Avbryt</button><button id="bPasteOk" class="primary">Öppna</button></div>
 </div></div>
@@ -314,12 +314,12 @@
   <p class="muted" style="margin-top:0">Satsen körs i en transaktion och slutar med <code>ROLLBACK</code>. Kontrollera resultatet och byt till <code>COMMIT</code> själv.
     Ta säkerhetskopia på den gamla mallen först (den skrivs ut av första SELECT:en).</p>
   <div class="grid2">
-    <label>name</label><input type="text" id="sqlName">
-    <label>pgm</label><input type="text" id="sqlPgm">
-    <label>ForetagKod</label><input type="text" id="sqlFtg" placeholder="t.ex. 9999">
-    <label>sprakkod</label><input type="text" id="sqlSprak" placeholder="tomt = NULL">
+    <label for="sqlName">name</label><input type="text" id="sqlName">
+    <label for="sqlPgm">pgm</label><input type="text" id="sqlPgm">
+    <label for="sqlFtg">ForetagKod</label><input type="text" id="sqlFtg" placeholder="t.ex. 9999">
+    <label for="sqlSprak">sprakkod</label><input type="text" id="sqlSprak" placeholder="tomt = NULL">
   </div>
-  <textarea id="sqlOut" readonly></textarea>
+  <textarea id="sqlOut" aria-label="SQL" readonly></textarea>
   <div class="row"><button data-close>Stäng</button><button id="bSqlCopy" class="primary">Kopiera SQL</button></div>
 </div></div>
 
@@ -337,7 +337,7 @@
   <h2>Exempeldata för förhandsvisning</h2>
   <p class="muted" style="margin-top:0">En rad per term: <code>term=värde</code> eller <code>tabell.term=värde</code>. Skilj värden per rad i skrollfönster med <code>|</code>.
     Rader som börjar med <code>#</code> hoppas över. Termer utan värde får en gissning utifrån namn och längd. Sparas bara i den här webbläsaren.</p>
-  <textarea id="sampleText" placeholder="ftgnamn=Exempel AB&#10;oh.ordernr=12345&#10;artnr=1001|1002|1003"></textarea>
+  <textarea id="sampleText" aria-label="Exempeldata" placeholder="ftgnamn=Exempel AB&#10;oh.ordernr=12345&#10;artnr=1001|1002|1003"></textarea>
   <div class="row"><button data-close>Avbryt</button><button id="bSamplesOk" class="primary">Spara och visa</button></div>
 </div></div>
 

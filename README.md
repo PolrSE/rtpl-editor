@@ -37,6 +37,38 @@ Tryck `?` i editorn för hela listan med kortkommandon.
 - **Linjaler** visar koordinater i pt, med det markerade och muspekaren utmärkta. I fokusläget utgår de från ramens hörn.
 - `Tab` och `Shift+Tab` stegar mellan objekt på samma nivå, och `F2` eller `Enter` går till namnfältet.
 
+### Styra editorn med en AI-agent eller ett skript
+
+Editorn går att styra exakt utan mus, till exempel av Claude i Chrome eller ett eget skript i konsolen. Det är säkrare än att klicka och dra, eftersom koordinater och värden sätts exakt.
+
+- **Tillgängliga namn:** varje objekt i ytan har ett namn med typ, term, position och id, till exempel *Fält ftgnamn, x 317 y 105, 180 × 12 pt (field:0.6.0)*. Alla fält i egenskapspanelen har etiketter.
+- **API:** `window.rtplEditor`. Kör `rtplEditor.help()` för en översikt.
+
+| Anrop | Gör |
+|---|---|
+| `open(text)`, `openOverlay(text, namn)` | Öppnar en mall utan bekräftelsedialog, eller lägger till en överlagring |
+| `info()`, `docs()`, `activate(i)` | Läget: version, antal objekt, ändrad, öppna mallar |
+| `find({kind, name, table, text, parent})` | Söker objekt. Ger id, typ, term, position och storlek |
+| `get(id)`, `set(id, {egenskap: värde})` | Läser och sätter egenskaper, även typsnitt: `face`, `size`, `bold`, `italic`, `underline`, `color`. Id `'header'` är mallhuvudet |
+| `move(ids, dx, dy)`, `resize(id, b, h)` | Flyttar (med innehåll) och ändrar storlek, i pt |
+| `duplicate(id)`, `remove(ids)`, `reorder(id, 'first'\|'last')` | Duplicerar, tar bort, ändrar ordning |
+| `copy(ids)`, `paste(kopia, målId)` | Kopierar mellan mallar och versioner |
+| `undo()`, `redo()`, `preview(på)`, `warnings()` | Ångra, förhandsvisning, varningar |
+| `template()`, `changed()`, `sql({name, pgm, foretagKod, sprakkod})` | Hämtar mallen som text eller SQL |
+
+Id:n har formen `frame:0`, `window:0.2` och `field:0.2.5` och räknas om när objekt läggs till eller tas bort. Hämta dem igen med `find()` efter sådana ändringar. Fel kastas som undantag med en förklaring, och allt går att ångra.
+
+Exempel för en agent: *Öppna mallen, gör alla fält i fönstret rbhoe fetstilade och hämta SQL:en.*
+
+```js
+rtplEditor.open(mallText);
+const w = rtplEditor.find({ kind: 'window', name: 'rbhoe' })[0];
+for (const f of rtplEditor.find({ parent: w.id })) rtplEditor.set(f.id, { bold: true });
+rtplEditor.sql({ name: 'Orderbekräftelse', pgm: '', foretagKod: 1, sprakkod: '' });
+```
+
+Agenten ska aldrig köra SQL:en själv. Den slutar med `ROLLBACK`, och någon som har kontrollerat ändringen byter till `COMMIT`.
+
 ### Projekt (sparas i webbläsaren)
 
 Arbetet sparas automatiskt i webbläsarens localStorage. Det gäller rapporten, överlagringarna, ändringarna och SQL-uppgifterna. När du öppnar editorn igen visas **Fortsätt där du var**.
@@ -62,7 +94,7 @@ Att ändra X eller Y i egenskapspanelen flyttar nu ett fönster eller en ram til
 
 **Förhandsvisning** visar exempelvärden i datafälten och döljer hjälpramar, namn och osynliga objekt. Rutan bredvid anger antal exempelrader.
 
-- Skrollfönstren i en ram läggs efter varandra i mallens ordning, rad för rad, tills ramen är full. Fönster för sidbrytning (namn med `pagebreak`) och delsummor (skrolltyp 101/102) hoppas över. Vilka fönster som faktiskt skrivs per rad bestäms av programmet, så bilden är ungefärlig.
+- Skrollfönstren i en ram läggs efter varandra i mallens ordning, rad för rad, tills ramen är full. Fönster för sidbrytning (namn med `pagebreak`) och delsummor (skrolltyp 101/102) döljs. Vilka fönster som faktiskt skrivs bestäms av rapportprogrammet, så bilden är ungefärlig. Fönster som ligger på samma plats i mallen, till exempel alternativ för olika dokumenttyper, visas ovanpå varandra.
 - **Exempeldata…** tar egna värden, en rad per term: `term=värde` eller `tabell.term=värde`. Skilj värden per rad med `|`. Värdena sparas bara i webbläsaren (localStorage). Termer utan eget värde får en gissning utifrån namn, längd och justering.
 - Förhandsvisningen är skrivskyddad. Stäng den för att flytta objekt.
 
