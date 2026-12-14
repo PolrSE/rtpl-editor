@@ -18,8 +18,9 @@ Verktyget är inte en produkt från eller kopplat till Jeeves. Formatet är besk
    - `Ctrl+D` duplicerar och `Delete` tar bort.
    - Flera objekt markerar du med `Ctrl`-klick (i ytan eller trädet), genom att dra en ruta på tom yta eller med `Ctrl+A` (alla av samma slag i samma fönster eller ram). Rutan väljer fält i första hand, annars fönster, annars ramar.
    - Med flera markerade justerar och fördelar du med knapparna i verktygsraden, mot det först markerade objektet (tjockare ram). Samma bredd, höjd och storlek finns i egenskapspanelen. Flytta och ta bort gäller alla markerade.
-4. Egenskapspanelen använder hjälpens begrepp: Längd, Undertryck vid noll, Klipp text, Skrolltyp, Offset och så vidare. Ändrade värden markeras. Värden som Jeeves sätter själv, eller vars betydelse inte är helt verifierad, ligger under **Avancerat**.
-5. Hämta ut mallen igen under **Spara**, på något av tre sätt:
+4. Trädet döljer osynliga fönster och fält, och fälten i osynliga fönster. Kryssa i **Visa gömda** för att se dem; siffran visar hur många som är dolda.
+5. Egenskapspanelen använder hjälpens begrepp: Längd, Undertryck vid noll, Klipp text, Skrolltyp, Offset och så vidare. Ändrade värden markeras. Värden som Jeeves sätter själv, eller vars betydelse inte är helt verifierad, ligger under **Avancerat**.
+6. Hämta ut mallen igen under **Spara**, på något av tre sätt:
    - **Kopiera mall**.
    - **Ladda ner**.
    - **SQL…**: en `UPDATE` i en transaktion som slutar med `ROLLBACK` tills du själv byter till `COMMIT`.
@@ -83,7 +84,8 @@ Dubbelklicka på en ram eller på något i den, eller dubbelklicka på ramen i t
 
 - **Övriga ramar:** de tonas ner och låses. Ytan zoomar så att ramen fyller bredden.
 - **Markering:** klick, ruta och `Ctrl+A` når bara ramens fönster och fält.
-- **Trädet:** det visar bara ramens innehåll, och överst står vilken ram du är i.
+- **Trädet:** det visar bara ramens innehåll. Överst står vilken ram du är i och hur många fönster den har.
+- **Isärdragna skrollfönster:** i mallen ligger en rams skrollfönster ofta på samma plats, ovanpå varandra, eftersom de skrivs efter varandra vid utskrift. I fokusläget ritas de i stället under varandra i mallens ordning, med namnet ovanför varje fönster. Det är bara visningen: drar du ett fält 10 pt nedåt flyttas det 10 pt i mallen, och X, Y och linjalerna visar de riktiga värdena. Övriga ramar döljs så länge. Utanför fokusläget får en sådan ram en etikett, till exempel *13 skrollfönster ovanpå varandra*. Stäng av under **Visa → Dra isär skrollfönster** för att se mallen exakt som den är lagrad.
 - **Koordinater:** X och Y visas relativt ramens hörn ("X i ramen"). Värdet på sidan står i verktygstipset. Editorn räknar om till absoluta koordinater när den sparar, eftersom formatet bara har absoluta koordinater.
 - **Varningar:** fält som sticker ut ur sitt fönster och fönster som sticker ut ur ramen visas överst.
 - **Lämna:** `Esc` avmarkerar först och lämnar sedan ramen. **Lämna ramen** eller dubbelklick på tom yta fungerar också.

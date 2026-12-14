@@ -357,7 +357,48 @@ function fieldText(v, row = 0) {
   return name;
 }
 
+/**
+ * Isärdragna skrollfönster: i fokusläget ritas en rams skrollfönster under varandra i stället för ovanpå varandra.
+ * Bara visningen ändras. explode.dy ger förskjutningen per fönster-id, explode.bottom ramens nya nederkant.
+ */
+let explode = { frame: null, dy: new Map(), bottom: 0 };
+const EXPLODE_GAP = 18; // pt luft ovanför varje fönster, där namnet står
+const isScroll = (w) => w.kind === 'window' && w.view.int('scrollType') !== 0;
+/** Fönster som ligger ovanpå varandra i ramen: skrollfönster, minst två. */
+const stackedWindows = (fr) => { const ws = fr.children.filter(isScroll); return ws.length >= 2 ? ws : []; };
+function computeExplode() {
+  explode = { frame: null, dy: new Map(), bottom: 0 };
+  const fr = focusFrame();
+  if (!fr || preview() || !$('#cExplode').checked) return;
+  const ws = stackedWindows(fr);
+  if (!ws.length) return;
+  const fg = realGeom(fr);
+  let cursor = fg.y;
+  for (const w of ws) {
+    const g = realGeom(w);
+    const top = cursor + EXPLODE_GAP + Math.max(0, g.y - fg.y);
+    explode.dy.set(w.id, top - g.y);
+    cursor = top + g.h;
+  }
+  explode.frame = fr.id;
+  explode.bottom = cursor + 8;
+}
+/** Förskjutningen som visningen lägger på objektet (0 utanför den isärdragna vyn). */
+function explodeDy(it) {
+  if (!it?.id || !explode.frame) return 0;
+  const w = it.kind === 'field' ? it.parent : it;
+  return explode.dy.get(w?.id) ?? 0;
+}
+/** Var objektet ritas, i pt. Samma som realGeom utom i den isärdragna vyn. */
 function geom(it) {
+  const g = realGeom(it);
+  if (!explode.frame || !it.id) return g;
+  if (it.id === explode.frame) return { ...g, h: Math.max(g.h, explode.bottom - g.y) };
+  const dy = explodeDy(it);
+  return dy ? { ...g, y: g.y + dy } : g;
+}
+/** Var objektet ligger enligt mallen, i pt. */
+function realGeom(it) {
   const v = it.view;
   if (it.kind !== 'field') return { x: v.int('x'), y: v.int('y'), w: v.int('width'), h: v.int('height') };
   const f = fontCss(v.font);
@@ -405,7 +446,8 @@ function renderItem(it, parentGeom, z, overlay = false, row = 0) {
   if (!overlay) {
     const kindSv = it.kind === 'frame' ? 'Ram' : it.kind === 'window' ? 'Fönster' : v.isFixedText ? 'Fast text' : v.isBitmap ? 'Bitmapp' : 'Fält';
     el.setAttribute('role', 'button');
-    el.setAttribute('aria-label', `${kindSv} ${itemLabel(it)}, x ${g.x} y ${g.y}, ${g.w} × ${g.h} pt (${it.id})`);
+    const rg = realGeom(it);
+    el.setAttribute('aria-label', `${kindSv} ${itemLabel(it)}, x ${rg.x} y ${rg.y}, ${rg.w} × ${rg.h} pt (${it.id})`);
     el.setAttribute('aria-pressed', isSelected(it.id) ? 'true' : 'false');
   }
   if (!overlay && isSelected(it.id)) {
@@ -424,7 +466,9 @@ function renderPage() {
   if (!state.tpl) { page.hidden = true; $('#empty').hidden = false; return; }
   $('#empty').hidden = true; page.hidden = false;
   const z = state.zoom, ps = pageSize();
-  page.style.width = ps.w * z + 'px'; page.style.height = ps.h * z + 'px';
+  computeExplode();
+  page.style.width = ps.w * z + 'px'; page.style.height = Math.max(ps.h, explode.bottom + 20) * z + 'px';
+  page.classList.toggle('exploded', !!explode.frame);
   const grid = (state.tpl.header ?? reportDoc()?.tpl.header)?.int('gridSize') || 14;
   page.style.backgroundSize = `${grid * z}px ${grid * z}px`;
   page.classList.toggle('grid', $('#cGrid').checked);
@@ -442,6 +486,15 @@ function renderPage() {
   for (const it of state.items.filter((i) => i.kind === 'frame')) {
     const el = renderItem(it, null, z);
     if (state.focus) el.classList.add(it.id === state.focus ? 'focus' : 'dim');
+    // Fönster som ligger ovanpå varandra: dölj högen av namn och visa en etikett på ramen i stället.
+    const stacked = stackedWindows(it);
+    if (stacked.length && explode.frame !== it.id && !preview()) {
+      for (const w of stacked) el.querySelector(`:scope > [data-id="${CSS.escape(w.id)}"]`)?.classList.add('stacked');
+      const b = document.createElement('div');
+      b.className = 'stackbadge';
+      b.textContent = `${stacked.length} skrollfönster ovanpå varandra${state.focus === it.id ? '' : ' · dubbelklicka för att dra isär'}`;
+      el.appendChild(b);
+    }
     page.appendChild(el);
   }
   page.classList.toggle('preview', preview());
@@ -465,12 +518,12 @@ function renderFlow(page, z) {
         if (el) el.style.visibility = 'hidden';
       }
     }
-    const fg = geom(fr);
+    const fg = realGeom(fr);
     // Fönster som ligger helt utanför ramen är parkerade i designern och skrivs inte.
     const outside = (g) => g.x >= fg.x + fg.w || g.x + g.w <= fg.x || g.y >= fg.y + fg.h || g.y + g.h <= fg.y;
     const flow = fr.children.filter((w) => [1, 2].includes(w.view.int('scrollType')) && !w.view.bool('invisible')
-      && !/pagebreak/i.test(w.view.get('name')) && !outside(geom(w)));
-    for (const w of fr.children.filter((w) => [1, 2].includes(w.view.int('scrollType')) && outside(geom(w)))) {
+      && !/pagebreak/i.test(w.view.get('name')) && !outside(realGeom(w)));
+    for (const w of fr.children.filter((w) => [1, 2].includes(w.view.int('scrollType')) && outside(realGeom(w)))) {
       const el = page.querySelector(`[data-id="${CSS.escape(w.id)}"]`);
       if (el) el.style.visibility = 'hidden';
     }
@@ -483,7 +536,7 @@ function renderFlow(page, z) {
     let first = true;
     outer: for (let k = 0; k < rows; k++) {
       for (const w of flow) {
-        const g = geom(w);
+        const g = realGeom(w);
         y += first ? w.view.int('spaceBeforeFirst') : w.view.int('spaceBeforeAllButFirst');
         if (y + g.h > fg.y + fg.h + 0.5) break outer;
         const el = renderItem(w, null, z, true, k);
@@ -509,9 +562,16 @@ function renderTree() {
   const rows = [];
   const fr = focusFrame();
   $('#crumb').hidden = !fr;
-  if (fr) $('#crumbName').textContent = fr.view.get('name');
+  if (fr) {
+    $('#crumbName').textContent = fr.view.get('name') || '(utan namn)';
+    $('#crumbInfo').textContent = `${fr.children.length} fönster`;
+  }
+  const showInv = $('#cTreeInv').checked;
+  const hiddenInv = (it) => it.kind !== 'frame' && (it.view.bool('invisible') || (it.kind === 'field' && it.parent.view.bool('invisible')));
+  let nInv = 0;
   for (const it of state.items) {
     if (!inFocus(it)) continue;
+    if (hiddenInv(it)) { nInv++; if (!showInv) continue; }
     const v = it.view;
     let label, tag = '';
     if (it.kind === 'frame') label = v.get('name');
@@ -524,6 +584,7 @@ function renderTree() {
     rows.push(`<div data-id="${esc(it.id)}" class="k-${it.kind}${isSelected(it.id) ? ' sel' : ''}${inv ? ' inv' : ''}">${itemIcon(it)}<span>${esc(label)}</span> <span class="tag">${esc(tag)}</span></div>`);
   }
   tree.innerHTML = rows.join('');
+  $('#treeInvCount').textContent = nInv ? `(${nInv})` : '';
 }
 
 function renderInfo() {
@@ -576,7 +637,7 @@ function renderWarnings() {
   }
   for (const it of state.items) {
     if (it.kind !== 'frame' && it.view.bool('invisible')) continue; // Jeeves parkerar ofta osynliga objekt utanför sidan
-    const g = geom(it);
+    const g = realGeom(it);
     if (g.x < 0 || g.y < 0 || g.x + g.w > ps.w + 1 || g.y + g.h > ps.h + 1) w.push(`${it.kind === 'field' ? 'Fältet' : it.kind === 'window' ? 'Fönstret' : 'Ramen'} ${it.view.get('name') || it.view.get('prompt')} går utanför sidan`);
   }
   const fr = focusFrame();
@@ -584,7 +645,7 @@ function renderWarnings() {
     const inside = (a, b) => a.x >= b.x - 0.5 && a.y >= b.y - 0.5 && a.x + a.w <= b.x + b.w + 0.5 && a.y + a.h <= b.y + b.h + 0.5;
     for (const it of subtree(fr).slice(1)) {
       if (it.view.bool('invisible')) continue;
-      if (!inside(geom(it), geom(it.parent))) w.unshift(`${it.kind === 'field' ? 'Fältet' : 'Fönstret'} ${itemLabel(it)} sticker ut ur ${it.parent.kind === 'frame' ? 'ramen' : 'fönstret ' + it.parent.view.get('name')}`);
+      if (!inside(realGeom(it), realGeom(it.parent))) w.unshift(`${it.kind === 'field' ? 'Fältet' : 'Fönstret'} ${itemLabel(it)} sticker ut ur ${it.parent.kind === 'frame' ? 'ramen' : 'fönstret ' + it.parent.view.get('name')}`);
     }
   }
   $('#warnCount').textContent = w.length ? String(w.length) : '';
@@ -901,11 +962,11 @@ function multiProps() {
 function align(op) {
   const items = topSelection();
   if (items.length < 2) return;
-  const ref = geom(state.byId.get(state.sel) ?? items[0]);
+  const ref = realGeom(state.byId.get(state.sel) ?? items[0]);
   change(() => {
     if (op === 'distH' || op === 'distV') {
       const h = op === 'distH', P = h ? 'x' : 'y', S = h ? 'w' : 'h';
-      const gs = items.map((it) => ({ it, g: geom(it) })).sort((a, b) => a.g[P] - b.g[P]);
+      const gs = items.map((it) => ({ it, g: realGeom(it) })).sort((a, b) => a.g[P] - b.g[P]);
       const first = gs[0].g, last = gs[gs.length - 1].g;
       const gap = (last[P] + last[S] - first[P] - gs.reduce((a, x) => a + x.g[S], 0)) / (gs.length - 1);
       let pos = first[P] + first[S] + gap;
@@ -1128,7 +1189,7 @@ function onMove(e) {
   drawGuides(guides, nb, drag.sibs);
   const o = coordOrigin();
   const sg = (n) => (n > 0 ? '+' : n < 0 ? '−' : '±') + Math.abs(n);
-  showDragInfo(`x ${nb.x - o.x} · y ${nb.y - o.y}   Δ ${sg(dx)}, ${sg(dy)}${drag.copy ? '   kopia' : ''}`, nb.x, nb.y);
+  showDragInfo(`x ${nb.x - o.x} · y ${nb.y - explodeDy(drag.it) - o.y}   Δ ${sg(dx)}, ${sg(dy)}${drag.copy ? '   kopia' : ''}`, nb.x, nb.y);
 }
 function onUp() {
   if (!drag) return;
@@ -1448,6 +1509,8 @@ $('#bSamplesOk').onclick = () => {
 ['#cGrid', '#cLabels', '#cInv', '#cBg', '#fieldText'].forEach((s) => ($(s).onchange = renderPage));
 $('#cSnap').onchange = renderStatus;
 $('#search').oninput = renderTree;
+$('#cTreeInv').onchange = renderTree;
+$('#cExplode').onchange = () => { renderPage(); renderStatus(); };
 $('#tree').onclick = (e) => {
   const d = e.target.closest('[data-id]');
   if (!d) return;
@@ -1994,7 +2057,7 @@ $('#bKeys').onclick = openKeys;
   const val = (v, k) => { try { return v.get(k) ?? ''; } catch { return ''; } };
   const kindSv = (it) => it.kind === 'frame' ? 'ram' : it.kind === 'window' ? 'fönster' : it.view.isFixedText ? 'fast text' : it.view.isBitmap ? 'bitmapp' : 'datafält';
   const brief = (it) => {
-    const v = it.view, g = geom(it);
+    const v = it.view, g = realGeom(it);
     const o = { id: it.id, kind: it.kind, type: kindSv(it), name: val(v, 'name'), prompt: val(v, 'prompt') };
     if (it.kind === 'field') o.table = val(v, 'table');
     return { ...o, x: g.x, y: g.y, width: g.w, height: g.h, parent: it.parent?.id ?? null, children: it.children.map((c) => c.id) };
@@ -2099,7 +2162,7 @@ Koordinater i pt, absoluta på sidan. Typsnitt i set(): face, size (pt), bold, i
     /** Bredd och höjd i pt. Ett datafält har längd i tecken, så bredden räknas om. */
     resize(id, width, height) {
       const it = item(id);
-      const g = geom(it);
+      const g = realGeom(it);
       edit(() => setSize(it, width ?? g.w, height ?? g.h));
       return brief(state.byId.get(id));
     },
