@@ -361,9 +361,18 @@ function sampleValue(v, row) {
   return fit('Abcdefghijklmnopqrstuvwxyz'.slice(0, Math.min(len, 12)));
 }
 
+/** Datafält med UseAsBmp: Jeeves öppnar värdet som en BMP-fil och ritar bilden i stället för texten (jvs01.dll). */
+const isDataBmp = (v) => !v.isFixedText && !v.isBitmap && v.version >= 20 && v.bool('useAsBmp');
+
 function fieldText(v, row = 0) {
   if (v.isFixedText) return v.get('prompt');
   if (v.isBitmap) return v.get('prompt').split(/[\\/]/).pop() || 'bild.bmp';
+  if (preview() && isDataBmp(v)) {
+    // Har användaren angett exempeldata visas filnamnet, annars fältets namn.
+    const name = (v.get('name') || '').toLowerCase(), table = (v.get('table') || '').toLowerCase();
+    const own = sampleMap.get(`${table}.${name}`) ?? sampleMap.get(name);
+    return own ? String(own[row % own.length]).split(/[\\/]/).pop() : `Bild: ${v.get('name')}`;
+  }
   if (preview()) {
     const val = sampleValue(v, row);
     return v.bool('suppressOnZero') && /^[0,.\s]*$/.test(val) ? '' : val;
@@ -506,14 +515,15 @@ function renderItem(it, parentGeom, z, overlay = false, row = 0) {
   if (isPlaceholder(it)) el.classList.add('noname');
   if (it.kind === 'field') {
     const f = fontCss(v.font);
-    el.classList.add(v.isFixedText ? 'fixed' : v.isBitmap ? 'bmp' : 'data');
+    el.classList.add(v.isFixedText ? 'fixed' : v.isBitmap || (preview() && isDataBmp(v)) ? 'bmp' : 'data');
     style += `font:${f.italic ? 'italic ' : ''}${f.bold ? 700 : 400} ${f.size * z}px "${f.face}";color:${v.isFixedText || preview() ? f.color : ''};`;
     style += `text-align:${v.bool('leftJustification') || v.isFixedText ? 'left' : 'right'};`;
     if (f.underline) style += 'text-decoration:underline;';
     style += borderCss(v, z);
     el.textContent = fieldText(v, row);
     if (preview() && v.bool('clipText')) el.style.overflow = 'hidden';
-    el.title = v.isFixedText ? v.get('prompt') : v.isBitmap ? `Bild: ${v.get('prompt')}\nBilden visas inte i editorn, bara var den hamnar.` : isPlaceholder(it) ? `NoName-fält för tabellen ${v.get('table')}\nJeeves lägger in ett per tabell som fönstret når när mallen skapas från rapportprogrammet. Det skrivs inte ut.`
+    el.title = preview() && isDataBmp(v) ? `${v.get('table')}.${v.get('name')}: bild från fältets värde\nJeeves öppnar värdet som en BMP-fil och ritar bilden i full storlek. Den visas inte i editorn, och den verkliga storleken beror på filen.`
+      : v.isFixedText ? v.get('prompt') : v.isBitmap ? `Bild: ${v.get('prompt')}\nBilden visas inte i editorn, bara var den hamnar.` : isPlaceholder(it) ? `NoName-fält för tabellen ${v.get('table')}\nJeeves lägger in ett per tabell som fönstret når när mallen skapas från rapportprogrammet. Det skrivs inte ut.`
       : `${v.get('table')}.${v.get('name')}${v.get('prompt') ? ' – ' + v.get('prompt') : ''}\nLängd ${v.int('length')} tecken${effLength(v) !== v.int('length') ? ` (Jeeves använder ${effLength(v)})` : ''}`;
   } else {
     style += borderCss(v, z);

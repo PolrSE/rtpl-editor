@@ -255,6 +255,18 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     assert.equal((await state() as any).open, 0);
   });
 
+  test('datafält med UseAsBmp visas som bildplatshållare i förhandsvisningen', async () => {
+    await open(faktura.text);
+    const f = await firstField();
+    await ed('set', f.id, { useAsBmp: true });
+    await ed('mode', 'preview');
+    const cls = await page.eval<string>(`document.querySelector('#page [data-id="${f.id}"]').className`);
+    assert.match(cls, /\bbmp\b/);
+    await ed('mode', 'design');
+    assert.doesNotMatch(await page.eval<string>(`document.querySelector('#page [data-id="${f.id}"]').className`), /\bbmp\b/);
+    assertValid(await ed('template'));
+  });
+
   test('lägen och förhandsvisning är skrivskyddad', async () => {
     await open(plock.text);
     assert.equal(await ed('mode', 'code'), 'code');
