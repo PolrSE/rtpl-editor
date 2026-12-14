@@ -1212,7 +1212,7 @@ const HELP = {
   'field.clipText': 'Text som är längre än fältet klipps av i stället för att skrivas utanför.',
   'field.decimalControl': 'Hur nollor i decimalerna skrivs. -1 betyder standard.',
   'field.invisible': 'Fältet skrivs inte ut. Används för värden som bara behövs i beräkningar.',
-  'field.useAsBmp': 'Fältets värde är en sökväg till en bild, som skrivs ut som bild.',
+  'field.useAsBmp': 'Fältets värde vid utskrift tolkas som sökvägen till en BMP-fil, och bilden skrivs ut i stället för texten. Bilden ritas i full storlek, en punkt per pixel, eftersom ett datafält inte har någon bildskala. Filen måste gå att nå från den dator som skriver ut.',
   'field.cornerDiameter': 'Hörnradie för ramen runt fältet. För en bitmapp i mallversion 23 eller senare är det i stället bildens skala i procent: Jeeves ritar bilden med bredd och höjd = bildens pixlar × skalan / 100, i mallens enheter. 100 ger en punkt per pixel. Bildens storlek står inte i mallen, så editorn visar bara en platshållare.',
   'field.fillChar': 'Tecken som fyller ut fältet till full längd, till exempel punkter. Blanksteg betyder ingen utfyllnad.',
   'field.fillRight': 'Fyll ut till höger om texten i stället för till vänster.',
