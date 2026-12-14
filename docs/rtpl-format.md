@@ -87,8 +87,8 @@ Versionen är första värdet. Värden i drift: 23 (887 mallar), 25 (185) och 26
 | 15 | ShowGrid | 0/1 | v > 18 |
 | 16 | GridSize | 14 | v > 18 |
 | 17 | (föråldrat) | 0 | **[kod]** läses och kastas; skrivaren skriver konstant `0` |
-| 18 | SendDocMultiple | 0 | v > 20 **[kod]** |
-| 19 | BatchPrint | 0 | v > 21 **[kod]** |
+| 18 | SendDocMultiple | 0 | v > 20 **[kod]** Lagras i mallobjektet (TTemplate+0x23A1) och visas i inställningsdialogen, men ingen kod i jvs01.dll läser värdet utöver läsaren, dialogen och skrivarna. Namnet finns inte i JvsSvr.dll eller klienten. Utskriften påverkas alltså inte av jvs01. [antag] att värdet saknar effekt eller används av en annan Jeeves-modul via mallhuvudets position |
+| 19 | BatchPrint | 0 | v > 21 **[kod]** Samlad textutskrift (TTemplate+0x23A2). Med 1 ritas fältens text inte direkt: varje text läggs i en kö (`TBatchJob`: position, justering, typsnitt, text), och kön ritas ut i ett svep när sidan avslutas (FUN_1800382C0, med SetTextAlign för höger- eller vänsterjustering). Därefter töms kön. Texten hamnar därmed ovanpå allt annat som ritats på sidan. I vissa utskriftslägen stängs flaggan av automatiskt innan utskriften (TTemplate+0x2569 satt). [antag] att det läget är export |
 
 Huvudläsare FUN_1800320a0, huvudskrivare FUN_180036850 (`ev_8d030462…`, `ev_43ae28ee…`). Tidigare versioner av specen hade [17]–[19] förskjutna ett steg.
 

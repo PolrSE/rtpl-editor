@@ -2355,8 +2355,8 @@ const HELP = {
   'header.copyQuestion': 'Visar Windows utskriftsdialog vid utskrift. Avbryter användaren den avbryts utskriften. Avbockad skrivs direkt till skrivaren.',
   'header.showGrid': 'Visar rutnätet i Jeeves mallverktyg. Påverkar inte utskriften.',
   'header.gridSize': 'Rutnätets storlek i punkter i Jeeves mallverktyg.',
-  'header.sendDocMultiple': 'Jeeves-inställning för att skicka dokumentet flera gånger. Exakt beteende är inte verifierat.',
-  'header.batchPrint': 'Jeeves-inställning för batchutskrift. Exakt beteende är inte verifierat.',
+  'header.sendDocMultiple': 'Sparas i mallen och visas i Jeeves mallinställningar, men mallverktyget och rapportmotorn läser inte värdet. Det påverkar alltså inte utskriften.',
+  'header.batchPrint': 'Samlad textutskrift. Fältens text ritas inte direkt utan samlas och skrivs ut i ett svep när sidan är klar, så texten hamnar ovanpå allt annat på sidan. Jeeves stänger av den själv i vissa utskriftslägen.',
   'header.obsolete13': 'Föråldrat värde som Jeeves läser och kastar.',
   'header.obsolete17': 'Föråldrat värde som Jeeves läser och kastar.',
 };
@@ -2403,7 +2403,7 @@ const HEADER_PROPS = [
   ['paperWidth', 'Pappersbredd (0,1 mm)', 'int'], ['paperLength', 'Papperslängd (0,1 mm)', 'int'], ['paperTray', 'Fack', 'int'],
   ['printerColor', 'Färg', 'enum'], ['duplex', 'Dubbelsidigt', 'enum'], ['printQuality', 'Utskriftskvalitet', 'int'],
   ['copyQuestion', 'Visa utskriftsdialog vid utskrift', 'b01'], ['showGrid', 'Visa rutnät', 'b01'], ['gridSize', 'Rutnätsstorlek', 'int'],
-  ['sendDocMultiple', 'SendDocMultiple', 'b01'], ['batchPrint', 'Batchutskrift', 'b01'],
+  ['sendDocMultiple', 'SendDocMultiple', 'b01'], ['batchPrint', 'Samlad textutskrift', 'b01'],
   ['obsolete13', 'Föråldrat [13], skrivs tomt', 'text', { unknown: true, readonly: true }], ['obsolete17', 'Föråldrat [17], alltid 0', 'int', { unknown: true, readonly: true }],
 ];
 
