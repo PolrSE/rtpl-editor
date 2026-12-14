@@ -136,8 +136,13 @@ function suggestOverlayName() {
 
 function toast(msg) {
   const t = $('#toast');
-  t.textContent = msg; t.classList.add('show');
-  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 1800);
+  t.textContent = msg;
+  // I ritytans nedre högra hörn, ovanför statusfältet, så att sidan och panelerna inte täcks. Utan ritytan: mitt på.
+  const w = $('#canvasWrap'), r = w.offsetParent ? w.getBoundingClientRect() : null;
+  if (r && r.width > 0) { t.style.left = 'auto'; t.style.transform = 'none'; t.style.right = Math.round(innerWidth - r.right + 16) + 'px'; t.style.bottom = Math.round(innerHeight - r.bottom + 12) + 'px'; }
+  else { t.style.left = ''; t.style.transform = ''; t.style.right = ''; t.style.bottom = ''; }
+  t.classList.add('show');
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), Math.max(2200, msg.length * 45));
 }
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -506,6 +511,62 @@ const isPlaceholder = (it) => it.kind === 'field' && !it.view.isFixedText && Str
 /** NoName-fält syns bara med Visa gömda i strukturen. */
 const showNoName = () => $('#cTreeInv').checked;
 const isHidden = (it) => it.kind !== 'frame' && (it.view.bool('invisible') || isPlaceholder(it));
+// Visningsenhet: mallen lagrar pt, men linjaler, statusfält och positionsrutor kan visa mm.
+const UNIT_KEY = 'rtpl-editor:unit', MM = 25.4 / 72;
+const unitMm = () => localStorage.getItem(UNIT_KEY) === 'mm';
+/** En längd i pt som text i vald enhet, utan enhet. */
+const lenTxt = (pt) => unitMm() ? (Math.round(pt * MM * 10) / 10).toLocaleString('sv-SE') : String(Math.round(pt));
+const unitName = () => (unitMm() ? 'mm' : 'pt');
+/** Objektets egna värden (inte barnens), för att jämföra med originalet. */
+const ownSig = (view) => view.values().map((x) => (x.kind === 'text' ? x.part.raw : '·')).join('\u0001');
+/** Vad som kännetecknar samma objekt i originalet: namn för ramar och fönster, tabell, namn och text för fält. */
+const identity = (it, v) => it.kind === 'field' ? `${v.int('fieldType')}|${v.get('table')}|${v.get('name')}|${v.get('prompt')}` : v.get('name');
+let changes = new Map();
+/**
+ * Jämför varje syskongrupp med originalet: först identiska objekt (även om de bytt plats i listan), sedan samma
+ * identitet, helst på samma plats. Det som blir över är nytt. Ett barn som bara flyttats med sin förälder räknas
+ * inte som ändrat, eftersom koordinaterna är absoluta.
+ */
+function computeChanges() {
+  changes = new Map();
+  const o = origView();
+  if (!o || !state.tpl) return;
+  let origFrames;
+  try { origFrames = o.kind === 'overlay' ? [o.overlayFrame] : o.copies[state.copy]?.frames ?? []; } catch { return; }
+  const origOf = new Map();
+  const group = (items, origs) => {
+    const used = new Set();
+    const sigs = origs.map((v) => { try { return ownSig(v); } catch { return null; } });
+    const rest = [];
+    for (const it of items) {
+      const sig = ownSig(it.view), k = sigs.findIndex((x, n) => !used.has(n) && x === sig);
+      if (k >= 0) { used.add(k); origOf.set(it, origs[k]); changes.set(it.id, ''); } else rest.push(it);
+    }
+    for (const it of rest) {
+      const idx = items.indexOf(it), id = identity(it, it.view);
+      let k = !used.has(idx) && origs[idx] && identity(it, origs[idx]) === id ? idx : origs.findIndex((v, n) => !used.has(n) && identity(it, v) === id);
+      if (k < 0) { changes.set(it.id, 'new'); continue; }
+      used.add(k); origOf.set(it, origs[k]);
+      const ov = origs[k], p = it.parent, po = p && origOf.get(p);
+      let moved = false;
+      if (po) {
+        const dx = it.view.int('x') - ov.int('x'), dy = it.view.int('y') - ov.int('y');
+        const pdx = p.view.int('x') - po.int('x'), pdy = p.view.int('y') - po.int('y');
+        const xi = it.view.index('x'), yi = it.view.index('y');
+        const strip = (v) => v.values().map((x, n) => (n === xi || n === yi ? '' : x.kind === 'text' ? x.part.raw : '·')).join('\u0001');
+        moved = dx === pdx && dy === pdy && strip(ov) === strip(it.view);
+      }
+      changes.set(it.id, moved ? '' : 'mod');
+    }
+    for (const it of items) {
+      const ov = origOf.get(it);
+      if (it.kind !== 'field') group(it.children, ov ? (it.kind === 'frame' ? ov.windows : ov.fields) : []);
+    }
+  };
+  try { group(state.items.filter((i) => i.kind === 'frame'), origFrames); } catch { changes = new Map(); }
+}
+/** 'new' om objektet saknas i originalet, 'mod' om dess egna värden skiljer sig, annars ''. */
+const changeOf = (it) => changes.get(it.id) ?? '';
 function renderItem(it, parentGeom, z, overlay = false, row = 0) {
   const g = geom(it), v = it.view;
   const el = document.createElement('div');
@@ -542,6 +603,10 @@ function renderItem(it, parentGeom, z, overlay = false, row = 0) {
     const rg = realGeom(it);
     el.setAttribute('aria-label', `${kindSv} ${itemLabel(it)}, x ${rg.x} y ${rg.y}, ${rg.w} × ${rg.h} pt (${it.id})`);
     el.setAttribute('aria-pressed', isSelected(it.id) ? 'true' : 'false');
+  }
+  if (!overlay && !preview() && $('#cChanges').checked) {
+    const ch = changeOf(it);
+    if (ch) { el.classList.add('chg', ch); el.title = (ch === 'new' ? 'Nytt objekt, finns inte i originalet' : 'Ändrat mot originalet') + '\n' + (el.title || ''); }
   }
   if (!overlay && isSelected(it.id)) {
     el.classList.add('sel');
@@ -693,6 +758,7 @@ function renderPage() {
   page.classList.toggle('labels', $('#cLabels').checked);
   page.classList.toggle('hideInv', !$('#cInv').checked);
   page.classList.toggle('showNoName', showNoName());
+  computeChanges();
   page.replaceChildren();
   // Övriga öppna mallar ritas i grått bakom: överlagringarna bakom rapporten och tvärtom.
   if ($('#cBg').checked) {
@@ -721,6 +787,7 @@ function renderPage() {
   }
   page.classList.toggle('preview', preview());
   if (preview()) renderFlow(page, z);
+  if (!preview()) markWarnings();
   requestAnimationFrame(() => drawRulers());
 }
 
@@ -810,6 +877,7 @@ function renderTree() {
     $('#crumbName').textContent = fr.view.get('name') || '(utan namn)';
     $('#crumbInfo').textContent = `${fr.children.length} fönster`;
   }
+  computeChanges();
   const showInv = $('#cTreeInv').checked;
   revealSelection();
   if (fr) treeOpen.add(fr.id);
@@ -831,9 +899,13 @@ function renderTree() {
     const inv = isHidden(it);
     const kids = it.kind !== 'field' && it.children.length;
     const tw = kids ? `<span class="tw${treeOpen.has(it.id) ? ' open' : ''}" data-tw="${esc(it.id)}" title="${treeOpen.has(it.id) ? 'Fäll ihop' : 'Fäll ut'} (${it.children.length} ${it.kind === 'frame' ? 'fönster' : 'fält'})">${icon('chev')}</span>` : '<span class="tw"></span>';
-    rows.push(`<div data-id="${esc(it.id)}" class="k-${it.kind}${isSelected(it.id) ? ' sel' : ''}${inv ? ' inv' : ''}">${tw}<span class="ic" title="${esc(kindTitle(it))}">${itemIcon(it)}</span><span>${esc(label)}</span> <span class="tag">${esc(tag)}</span></div>`);
+    const ch = $('#cChanges').checked ? changeOf(it) : '';
+    const fieldsIn = it.kind === 'frame' ? it.children.reduce((a, c) => a + c.children.length, 0) : 0;
+    const cnt = it.kind === 'frame' ? `${it.children.length} fönster · ${fieldsIn} fält` : it.kind === 'window' ? `${it.children.length} fält` : '';
+    rows.push(`<div data-id="${esc(it.id)}" role="treeitem" aria-selected="${isSelected(it.id)}" class="k-${it.kind}${isSelected(it.id) ? ' sel' : ''}${inv ? ' inv' : ''}${ch ? ' chg ' + ch : ''}"${ch ? ` title="${ch === 'new' ? 'Nytt objekt' : 'Ändrat mot originalet'}"` : ''}>${tw}<span class="ic" title="${esc(kindTitle(it))}">${itemIcon(it)}</span><span class="nm">${esc(label)}</span> <span class="tag">${esc(tag)}</span>${cnt ? `<span class="cnt" title="${cnt}">${it.children.length}${it.kind === 'frame' ? ` · ${fieldsIn}` : ''}</span>` : ''}</div>`);
   }
   tree.innerHTML = rows.join('');
+  markWarnings();
   $('#bTreeFold').hidden = !treeOpen.size;
   $('#treeInvCount').textContent = nInv ? `(${nInv})` : '';
 }
@@ -846,7 +918,7 @@ function renderInfo() {
   const nW = state.items.filter((i) => i.kind === 'window').length;
   const lines = [
     `${tpl.kind === 'report' ? 'Rapportmall' : 'Överlagrad mall (pgm = mall)'}, version ${tpl.version}`,
-    `Sida ${ps.w}×${ps.h} pt`,
+    `Sida ${lenTxt(ps.w)}×${lenTxt(ps.h)} ${unitName()}`,
     `${state.items.filter((i) => i.kind === 'frame').length} ramar, ${nW} fönster, ${nF} fält`,
   ];
   if (tpl.kind === 'report') {
@@ -917,6 +989,18 @@ function warnFixes(kind, it) {
   return [];
 }
 let warnList = [];
+/** Varningar per objekt-id, från senaste genomgången. Visas som markering på sidan och i trädet. */
+let warnById = new Map();
+function markWarnings() {
+  for (const el of document.querySelectorAll('#page .it.warn, #tree .warn')) { el.classList.remove('warn'); if (el.dataset.wt) { el.title = el.title.replace(el.dataset.wt, ''); delete el.dataset.wt; } }
+  for (const [id, msgs] of warnById) {
+    for (const el of document.querySelectorAll(`#page [data-id="${CSS.escape(id)}"], #tree [data-id="${CSS.escape(id)}"]`)) {
+      el.classList.add('warn');
+      const wt = `⚠ ${msgs.join('\n⚠ ')}\n`;
+      el.dataset.wt = wt; el.title = wt + (el.title || '');
+    }
+  }
+}
 /** Högst antal överlagrade mallar per utskrift (JvsSvr.dll). */
 const MAX_OVERLAYS = 100;
 function renderWarnings() {
@@ -963,6 +1047,9 @@ function renderWarnings() {
       if (!inside(realGeom(it), realGeom(it.parent))) w.unshift({ text: `${it.kind === 'field' ? 'Fältet' : 'Fönstret'} ${itemLabel(it)} sticker ut ur ${it.parent.kind === 'frame' ? 'ramen' : 'fönstret ' + it.parent.view.get('name')}`, msg: `sticker ut ur ${it.parent.kind === 'frame' ? 'ramen' : 'fönstret'}`, it, kind: 'parent' });
     }
   }
+  warnById = new Map();
+  for (const x of w) if (x.it) warnById.set(x.it.id, [...(warnById.get(x.it.id) ?? []), x.text]);
+  markWarnings();
   $('#warnCount').textContent = w.length ? String(w.length) : '';
   warnList = w.slice(0, 50);
   $('#warnings').innerHTML = w.length ? warnList.map((x, i) => {
@@ -1335,8 +1422,15 @@ function propInput(view, orig, [key, label, type, extra = {}]) {
     const known = opts.some(([v]) => v === val);
     input = `<select data-k="${key}" data-t="int" class="${changed}">${known ? '' : `<option value="${val}" selected>${val}</option>`}${opts.map(([v, l]) => `<option value="${v}"${v === val ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
   } else if (relOrigin && (key === 'x' || key === 'y')) {
-    input = `<input type="number" data-k="${key}" data-t="int" data-rel="1" value="${view.int(key) - relOrigin[key]}" class="${changed}" title="Relativt ramens hörn. På sidan: ${esc(cur)}">`;
+    const v = view.int(key) - relOrigin[key], mm = unitMm();
+    input = `<input type="number" data-k="${key}" data-t="int" data-rel="1"${mm ? ' data-mm="1" step="0.1"' : ''} value="${mm ? Math.round(v * MM * 10) / 10 : v}" class="${changed}" title="Relativt ramens hörn. På sidan: ${esc(cur)} pt">`;
     label += ' i ramen';
+    if (mm) extra = { ...extra, unit: 'mm' };
+  } else if (unitMm() && (['x', 'y', 'width', 'height'].includes(key) || (view.isFixedText && (key === 'length' || key === 'isLinked')))) {
+    // Fast text: Längd är bredden och IsLinked höjden, båda i pt.
+    // Visas i mm men lagras i pt. Värdet avrundas till hela pt när det ändras.
+    input = `<input type="number" data-k="${key}" data-t="int" data-mm="1" step="0.1" value="${Math.round(view.int(key) * MM * 10) / 10}" class="${changed}" title="${esc(cur)} pt i mallen">`;
+    extra = { ...extra, unit: 'mm' };
   } else input = `<input type="${type === 'int' ? 'number' : 'text'}" data-k="${key}" data-t="${type}" value="${esc(cur)}" class="${changed}">`;
   void id;
   if (extra.readonly) input = input.replace(/^<(input|select)/, '<$1 disabled');
@@ -1379,7 +1473,7 @@ function groupedProps(view, orig, props, { font, origFont, fixed } = {}) {
       <datalist id="fonts"><option>Arial</option><option>Arial Narrow</option><option>Times New Roman</option><option>Courier New</option><option>Calibri</option><option>Verdana</option><option>Tahoma</option></datalist>`);
   }
   return `${rows(ident)}
-    ${sec('Position och storlek', pos.length ? `<div class="grid">${pos.map((x) => `<label title="${esc(x.c.label)}"><span>${posLabel(x)}</span>${x.c.input}</label>`).join('')}</div>` : '', relOrigin ? 'i ramen' : 'på sidan, pt')}
+    ${sec('Position och storlek', pos.length ? `<div class="grid">${pos.map((x) => `<label title="${esc(x.c.label)}"><span>${posLabel(x)}</span>${x.c.input}</label>`).join('')}</div>` : '', `${relOrigin ? 'i ramen' : 'på sidan'}, ${unitName()}`)}
     ${text}
     ${sec('Utskrift', rows(other) + (flags.length ? `<div class="checks">${flags.map((x) => `<label title="${x.p[0]}">${x.c.input}${esc(x.c.label)}${x.c.help}</label>`).join('')}</div>` : ''))}
     ${sec('Ram vid utskrift', rows(border))}
@@ -1513,7 +1607,7 @@ function onPropChange(e) {
     if (t === 'yn') val = el.checked;
     else if (t === 'b01') val = el.checked ? 1 : 0;
     else if (t === 'ynv') val = el.value === 'Y';
-    else if (t === 'int') { val = parseInt(el.value, 10); if (!Number.isFinite(val)) return; }
+    else if (t === 'int') { val = el.dataset.mm ? Math.round(parseFloat(el.value.replace(',', '.')) / MM) : parseInt(el.value, 10); if (!Number.isFinite(val)) return; }
     else val = el.value;
     if (k === 'fieldType' && view.isFixedText !== (val === 0)) {
       toast('Byte mellan fast text och datafält ändrar betydelsen av flera värden. Kontrollera Längd och Höjd.');
@@ -1691,7 +1785,7 @@ function onMove(e) {
     drag.target.style.width = W * z + 'px';
     drag.target.style.height = H * z + 'px';
     drawGuides(guides);
-    showDragInfo(`${W} × ${H} pt`, drag.g.x, drag.g.y);
+    showDragInfo(`${lenTxt(W)} × ${lenTxt(H)} ${unitName()}`, drag.g.x, drag.g.y);
     return;
   }
   let dx = free ? Math.round(rawDx) : snap(drag.g.x + rawDx) - drag.g.x;
@@ -1710,7 +1804,7 @@ function onMove(e) {
   drawGuides(guides, nb, drag.sibs);
   const o = coordOrigin();
   const sg = (n) => (n > 0 ? '+' : n < 0 ? '−' : '±') + Math.abs(n);
-  showDragInfo(`x ${nb.x - o.x} · y ${nb.y - explodeDy(drag.it) - o.y}   Δ ${sg(dx)}, ${sg(dy)}${drag.copy ? '   kopia' : ''}`, nb.x, nb.y);
+  showDragInfo(`x ${lenTxt(nb.x - o.x)} · y ${lenTxt(nb.y - explodeDy(drag.it) - o.y)} ${unitName()}   Δ ${unitMm() ? lenTxt(dx) : sg(dx)}, ${unitMm() ? lenTxt(dy) : sg(dy)}${drag.copy ? '   kopia' : ''}`, nb.x, nb.y);
 }
 function onUp() {
   if (!drag) return;
@@ -1798,6 +1892,8 @@ function selectSiblings() {
 function onKey(e) {
   const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
   if (e.key === 'Escape' && $('#ctx').classList.contains('open')) { hideCtx(); return; }
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); if ($('#mCmd').classList.contains('open')) closeModals(); else { closeModals(); openCmd(); } return; }
+  if (e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'b' && !document.querySelector('.modal.open')) { e.preventDefault(); togglePanel(e.altKey ? 'r' : 'l'); return; }
   // En öppen dialog tar tangenterna: Escape stänger den, och inget kortkommando når mallen bakom.
   if (document.querySelector('.modal.open')) { if (e.key === 'Escape') { e.preventDefault(); closeModals(); } return; }
   if (e.ctrlKey && e.key.toLowerCase() === 's') {
@@ -2047,11 +2143,12 @@ document.querySelector('.ltabs').addEventListener('click', (e) => {
 // Menyer: knappen öppnar, klick utanför eller på ett menyval stänger. Kryssrutor och listor låter menyn vara öppen.
 document.addEventListener('click', (e) => {
   const m = e.target.closest('.menu');
-  const trigger = m && e.target.closest('.menu > button');
+  const trigger = m && e.target.closest('.menu > button:not(.main)');
   document.querySelectorAll('.menu.open').forEach((x) => { if (x !== m) x.classList.remove('open'); });
   if (trigger) { m.classList.toggle('open'); return; }
   if (m && e.target.closest('.list button')) m.classList.remove('open');
 });
+$('#bSaveMain').onclick = () => $('#bSql').click();
 $('#ctool').addEventListener('click', (e) => { const b = e.target.closest('[data-align]'); if (b && !b.disabled) align(b.dataset.align); });
 const ZOOMS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4, 6, 8];
 function stepZoom(d) {
@@ -2065,10 +2162,10 @@ $('#zoomOut').onclick = () => stepZoom(-1);
 $('#bProjQuick').onclick = () => { if (!state.docs.length) return toast('Öppna en mall först'); if (state.project) saveProject(state.project); else openProjects(); };
 $('#page').addEventListener('mousemove', (e) => {
   const r = $('#page').getBoundingClientRect(), z = state.zoom;
-  let x = Math.round((e.clientX - r.left) / z), y = Math.round((e.clientY - r.top) / z);
+  let x = (e.clientX - r.left) / z, y = (e.clientY - r.top) / z;
   const fr = focusFrame();
   if (fr) { x -= fr.view.int('x'); y -= fr.view.int('y'); }
-  $('#sbPos').textContent = `x ${x} · y ${y} pt${fr ? ' i ramen' : ''}`;
+  $('#sbPos').textContent = `x ${lenTxt(x)} · y ${lenTxt(y)} ${unitName()}${fr ? ' i ramen' : ''}`;
 });
 $('#previewRows').oninput = renderPage;
 $('#bSamples').onclick = () => {
@@ -2081,7 +2178,7 @@ $('#bSamplesOk').onclick = () => {
   closeModals();
   if (!preview()) { $('#cPreview').checked = true; $('#cPreview').onchange(); } else renderPage();
 };
-['#cGrid', '#cLabels', '#cBg', '#fieldText'].forEach((s) => ($(s).onchange = renderPage));
+['#cGrid', '#cLabels', '#cBg', '#fieldText', '#cChanges'].forEach((s) => ($(s).onchange = renderPage));
 $('#cSnap').onchange = renderStatus;
 $('#search').oninput = renderTree;
 // Visa gömda (strukturen) och Gömda objekt (Visa-menyn) är samma inställning: osynliga fönster och fält och NoName-fält.
@@ -2175,6 +2272,13 @@ $('#bTheme').onclick = () => {
 };
 darkMq.addEventListener('change', applyTheme);
 applyTheme();
+
+$('#bUnit').onclick = () => {
+  try { localStorage.setItem(UNIT_KEY, unitMm() ? 'pt' : 'mm'); } catch { /* fullt */ }
+  renderUnit(); if (state.tpl) { renderInfo(); renderProps(); drawRulers(); }
+};
+function renderUnit() { $('#bUnit').textContent = unitName(); $('#bUnit').title = `Linjaler och mått visas i ${unitName() === 'mm' ? 'millimeter' : 'punkter'}. Mallen lagrar alltid pt. Klicka för att byta.`; }
+renderUnit();
 
 let panels = readJson(PANEL_KEY) || {};
 setPanels(panels);
@@ -2635,6 +2739,30 @@ function openCtx(e) {
 }
 $('#page').addEventListener('contextmenu', openCtx);
 $('#tree').addEventListener('contextmenu', openCtx);
+// Tangentbord i trädet: pilar flyttar markeringen, höger/vänster fäller ut och ihop, Enter visar på sidan.
+$('#tree').addEventListener('keydown', (e) => {
+  if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Enter', 'Home', 'End'].includes(e.key) || e.ctrlKey || e.altKey) return;
+  e.preventDefault(); e.stopPropagation();
+  const rows = [...$('#tree').querySelectorAll('[data-id]')];
+  if (!rows.length) return;
+  let i = rows.findIndex((r) => r.dataset.id === state.sel);
+  const it = state.byId.get(state.sel);
+  if (e.key === 'ArrowDown') i = Math.min(rows.length - 1, i + 1);
+  else if (e.key === 'ArrowUp') i = Math.max(0, i - 1);
+  else if (e.key === 'Home') i = 0;
+  else if (e.key === 'End') i = rows.length - 1;
+  else if (e.key === 'ArrowRight' && it && it.kind !== 'field' && it.children.length) {
+    if (!treeOpen.has(it.id)) { treeOpen.add(it.id); renderTree(); return; }
+    i = Math.min(rows.length - 1, i + 1);
+  } else if (e.key === 'ArrowLeft' && it) {
+    if (treeOpen.has(it.id)) { treeOpen.delete(it.id); renderTree(); return; }
+    if (it.parent) { select(it.parent.id); return; }
+    return;
+  } else if (e.key === 'Enter') { if (state.sel) revealOnPage([state.sel]); return; }
+  if (i < 0) i = 0;
+  select(rows[i].dataset.id);
+  revealOnPage([rows[i].dataset.id]);
+});
 document.addEventListener('mousedown', (e) => { if (!e.target.closest('#ctx')) hideCtx(); });
 $('#canvasWrap').addEventListener('scroll', () => { hideCtx(); drawRulers(); });
 window.addEventListener('resize', () => drawRulers());
@@ -2657,8 +2785,10 @@ function drawRulers() {
   const o = coordOrigin();
   const sel = selection().length ? unionGeom(selection()) : null;
   // Minsta streck minst 5 px isär, siffror minst 45 px isär.
+  // Linjalen räknar i vald enhet: zu är pixlar per enhet.
+  const k = unitMm() ? MM : 1, zu = z / k;
   const STEPS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
-  const minor = STEPS.find((s) => s * z >= 5) ?? 1000, label = STEPS.find((s) => s * z >= 45) ?? 1000;
+  const minor = STEPS.find((s) => s * zu >= 5) ?? 1000, label = STEPS.find((s) => s * zu >= 45) ?? 1000;
   for (const horiz of [true, false]) {
     const cv = horiz ? $('#rulerTop') : $('#rulerLeft');
     const len = Math.max(0, horiz ? sr.width - R : sr.height - R);
@@ -2670,14 +2800,14 @@ function drawRulers() {
     c.clearRect(0, 0, W, H);
     // Pixelposition längs linjalen för en koordinat i pt, relativt origo.
     const base = (horiz ? pr.left - sr.left : pr.top - sr.top) - R + (horiz ? o.x : o.y) * z;
-    const at = (pt) => base + pt * z;
+    const at = (u) => base + u * zu;
     if (sel) {
       c.fillStyle = 'rgba(47,111,214,.16)';
-      const a = at(horiz ? sel.x - o.x : sel.y - o.y), b = (horiz ? sel.w : sel.h) * z;
+      const a = base + (horiz ? sel.x - o.x : sel.y - o.y) * z, b = (horiz ? sel.w : sel.h) * z;
       if (horiz) c.fillRect(a, 0, b, R); else c.fillRect(0, a, R, b);
     }
     c.strokeStyle = line; c.fillStyle = muted; c.font = '9px "Segoe UI", sans-serif'; c.lineWidth = 1;
-    const from = Math.floor(-base / z / minor) * minor, to = (len - base) / z;
+    const from = Math.floor(-base / zu / minor) * minor, to = (len - base) / zu;
     c.beginPath();
     for (let pt = from; pt <= to; pt += minor) {
       const p = Math.round(at(pt)) + 0.5;
@@ -2710,7 +2840,7 @@ const SHORTCUTS = [
   ['Redigera', [['Ctrl+Z, Ctrl+Y', 'Ångra, gör om'], ['Ctrl+C, X, V', 'Kopiera, klipp ut, klistra in, även mellan mallar'], ['Ctrl+D', 'Duplicera'],
     ['Delete', 'Ta bort'], ['Högerklick', 'Meny för det markerade'], ['Dubbelklick på en ram', 'Redigera bara den ramen']]],
   ['Visa', [['Mellanslag+dra, mittenknappen', 'Panorera'], ['Ctrl+hjul', 'Zooma mot markören'], ['Ctrl+0', 'Anpassa sidan'], ['Ctrl+1', '100 %'],
-    ['Ctrl++, Ctrl+-', 'Zooma in eller ut'], ['Alt+1, Alt+2, Alt+3', 'Design, förhandsvisning, kod'], ['N (i kodläget)', 'Nästa ändring'], ['?', 'Den här listan']]],
+    ['Ctrl++, Ctrl+-', 'Zooma in eller ut'], ['Alt+1, Alt+2, Alt+3', 'Design, förhandsvisning, kod'], ['N (i kodläget)', 'Nästa ändring'], ['Ctrl+B, Ctrl+Alt+B', 'Dölj eller visa vänster, höger panel'], ['Ctrl+K', 'Sök åtgärd eller objekt'], ['Pilar i trädet', 'Gå mellan objekt, höger/vänster fäller ut och ihop'], ['?', 'Den här listan']]],
   ['Arkiv', [['Ctrl+S', 'Spara projekt'], ['Ctrl+V', 'Öppna en mall från urklipp']]],
 ];
 function openKeys() {
@@ -2718,6 +2848,76 @@ function openKeys() {
   openModal('#mKeys');
 }
 $('#bKeys').onclick = openKeys;
+
+// ------------------------------------------------------------------ kommandopalett (Ctrl+K)
+
+/** Kryssa i eller ur en visningsinställning, som om användaren klickat. */
+function flip(sel) { const c = $(sel); c.checked = !c.checked; c.dispatchEvent(new Event('change', { bubbles: true })); }
+function commands() {
+  const t = !!state.tpl, n = topSelection().length, one = !!state.sel && !state.extra.length;
+  const acts = [
+    ['Arkiv', 'Klistra in mall', 'Ctrl+V', () => openPaste('main'), true],
+    ['Arkiv', 'Öppna fil', '', () => $('#fileIn').click(), true],
+    ['Arkiv', 'Lägg till överlagring', '', () => openPaste('overlay'), t],
+    ['Arkiv', 'Spara: SQL för databasen', '', () => $('#bSql').click(), t],
+    ['Arkiv', 'Spara: kopiera mall', '', () => $('#bCopy').click(), t],
+    ['Arkiv', 'Spara: ladda ner .rtpl', '', () => $('#bSave').click(), t],
+    ['Arkiv', 'Spara projekt', 'Ctrl+S', () => $('#bProjQuick').click(), state.docs.length > 0],
+    ['Redigera', 'Ångra', 'Ctrl+Z', undo, t && state.undo.length > 0],
+    ['Redigera', 'Gör om', 'Ctrl+Y', redo, t && state.redo?.length > 0],
+    ['Redigera', 'Duplicera', 'Ctrl+D', duplicateSel, one],
+    ['Redigera', 'Ta bort', 'Delete', deleteSel, n > 0],
+    ['Redigera', 'Byt namn', 'F2', focusName, one],
+    ['Redigera', 'Markera alla på samma nivå', 'Ctrl+A', selectSiblings, t],
+    ...[['left', 'Justera vänster'], ['hcenter', 'Centrera vågrätt'], ['right', 'Justera höger'], ['top', 'Justera topp'], ['vcenter', 'Centrera lodrätt'], ['bottom', 'Justera botten']]
+      .map(([k, l]) => ['Justera', l, '', () => align(k), n >= 2]),
+    ['Justera', 'Fördela vågrätt', '', () => align('distH'), n >= 3],
+    ['Justera', 'Fördela lodrätt', '', () => align('distV'), n >= 3],
+    ['Läge', 'Design', 'Alt+1', () => setMode('design'), t],
+    ['Läge', 'Förhandsvisning', 'Alt+2', () => setMode('preview'), t],
+    ['Läge', 'Kod', 'Alt+3', () => setMode('code'), t],
+    ['Visa', 'Anpassa sidan', 'Ctrl+0', fitPage, t],
+    ['Visa', 'Anpassa till sidbredd', '', fitWidth, t],
+    ['Visa', 'Visa eller dölj strukturpanelen', 'Ctrl+B', () => togglePanel('l'), true],
+    ['Visa', 'Visa eller dölj egenskapspanelen', 'Ctrl+Alt+B', () => togglePanel('r'), true],
+    ['Visa', 'Byt tema (system, mörkt, ljust)', '', () => $('#bTheme').click(), true],
+    ['Visa', 'Rutnät', '', () => flip('#cGrid'), t],
+    ['Visa', 'Fäst mot rutnät', '', () => flip('#cSnap'), t],
+    ['Visa', 'Linjaler', '', () => flip('#cRulers'), t],
+    ['Visa', 'Visa ändringar', '', () => flip('#cChanges'), t],
+    ['Visa', 'Gömda objekt', '', () => flip('#cInv'), t],
+    ['Visa', 'Linjaler i mm eller pt', '', () => $('#bUnit')?.click(), t],
+    ['Hjälp', 'Kortkommandon', '?', openKeys, true],
+  ].map(([g, label, kb, fn, on]) => ({ g, label, kb, fn, on }));
+  const kindSv = { frame: 'Ram', window: 'Fönster', field: 'Fält' };
+  const objs = t ? state.items.filter((it) => !isPlaceholder(it)).map((it) => ({
+    g: kindSv[it.kind], label: itemLabel(it), kb: it.kind === 'field' ? it.parent?.view.get('name') ?? '' : '',
+    fn: () => { if (state.focus && !inFocus(it)) exitFocus(); select(it.id, true); }, on: true,
+  })) : [];
+  return [...acts, ...objs];
+}
+let cmdItems = [], cmdAt = 0;
+function renderCmd() {
+  const q = $('#cmdIn').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  cmdItems = commands().filter((c) => q.every((w) => `${c.g} ${c.label} ${c.kb}`.toLowerCase().includes(w))).slice(0, 60);
+  cmdAt = Math.max(0, Math.min(cmdAt, cmdItems.length - 1));
+  $('#cmdList').innerHTML = cmdItems.length ? cmdItems.map((c, i) => `<button data-cmd="${i}" class="${i === cmdAt ? 'on' : ''}"${c.on ? '' : ' disabled'}><span class="g">${esc(c.g)}</span>${esc(c.label)}<span class="kb">${esc(c.kb)}</span></button>`).join('')
+    : '<p class="muted" style="margin:6px 8px">Inget hittades</p>';
+  $('#cmdList .on')?.scrollIntoView({ block: 'nearest' });
+}
+function runCmd(i) { const c = cmdItems[i]; if (!c?.on) return; closeModals(); c.fn(); }
+function openCmd() { $('#cmdIn').value = ''; cmdAt = 0; renderCmd(); openModal('#mCmd'); $('#cmdIn').focus(); }
+$('#cmdIn').addEventListener('input', () => { cmdAt = 0; renderCmd(); });
+$('#cmdIn').addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    const d = e.key === 'ArrowDown' ? 1 : -1;
+    for (let k = 1; k <= cmdItems.length; k++) { const j = (cmdAt + d * k + cmdItems.length * 2) % cmdItems.length; if (cmdItems[j].on) { cmdAt = j; break; } }
+    renderCmd();
+  } else if (e.key === 'Enter') { e.preventDefault(); runCmd(cmdAt); }
+});
+$('#cmdList').addEventListener('click', (e) => { const b = e.target.closest('[data-cmd]'); if (b) runCmd(+b.dataset.cmd); });
+$('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') closeModals(); });
 
 // ------------------------------------------------------------------ API för skript och AI-agenter
 

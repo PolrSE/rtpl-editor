@@ -61,6 +61,21 @@
   .menu { position: relative; flex: none; }
   .menu > .list { position: absolute; right: 0; top: calc(100% + 4px); min-width: 210px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.12); padding: 4px; z-index: 40; display: none; }
   .menu.left > .list { left: 0; right: auto; }
+  footer .unitbtn { padding: 0 6px; font-size: 11.5px; border: 1px solid var(--line2); border-radius: 4px; color: var(--text); }
+  /* Kommandopalett (Ctrl+K) */
+  #mCmd { align-items: flex-start; }
+  #mCmd > div { width: min(560px, 92vw); margin-top: 12vh; padding: 10px; }
+  #mCmd .searchbox { margin-bottom: 6px; }
+  #cmdList { max-height: 50vh; overflow: auto; }
+  #cmdList button { display: flex; width: 100%; border: 0; background: none; padding: 6px 8px; gap: 8px; border-radius: 4px; text-align: left; }
+  #cmdList button .g { color: var(--faint); font-size: 11.5px; min-width: 62px; }
+  #cmdList button .kb { margin-left: auto; color: var(--faint); font-size: 11px; }
+  #cmdList button.on { background: var(--accent-soft); color: var(--accent-text); }
+  #cmdList button:disabled { opacity: .4; }
+  /* Delad knapp: huvuddelen sparar i databasen, pilen visar resten. */
+  .splitbtn { display: inline-flex; }
+  .splitbtn > button:first-child { border-radius: var(--r) 0 0 var(--r); }
+  .splitbtn > button + button { border-radius: 0 var(--r) var(--r) 0; padding: 3px 5px; border-left: 1px solid rgba(255,255,255,.25); }
   .menu.open > .list { display: block; }
   .list button, .list label, .list .item { display: flex; width: 100%; border: 0; background: none; border-radius: 4px; padding: 5px 8px; gap: 8px; align-items: center; cursor: pointer; text-align: left; }
   .list button:hover, .list label:hover { background: var(--hover); }
@@ -95,6 +110,7 @@
   .props td.l:has(.help) { cursor: help; }
   .unitbox { display: flex; align-items: center; border: 1px solid var(--line2); border-radius: 4px; background: var(--panel); }
   .unitbox > input { border: 0 !important; min-width: 0; flex: 1; background: none; }
+  .props .grid .unitbox .unit { display: none; }
   .unitbox .unit { color: var(--faint); font-size: 11.5px; padding: 0 6px 0 2px; white-space: nowrap; }
   #helpTip { position: fixed; z-index: 50; background: var(--panel); border: 1px solid var(--line2); border-radius: 6px; padding: 8px 10px; font: 12px/1.45 "Segoe UI", sans-serif; box-shadow: 0 6px 20px rgba(0,0,0,.15); }
   aside.left { border-right: 1px solid var(--line); }
@@ -121,6 +137,18 @@
   #tree .k-field { padding-left: 36px; }
   #tree .inv { opacity: .5; }
   #tree .tag { color: var(--faint); overflow: hidden; text-overflow: ellipsis; }
+  #tree:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: -2px; }
+  #tree .nm { overflow: hidden; text-overflow: ellipsis; }
+  #tree .cnt { margin-left: auto; padding-left: 6px; color: var(--faint); font-size: 11px; font-weight: 400; flex: none; }
+  #tree div.chg .nm::after { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #d98c00; margin-left: 5px; vertical-align: 2px; }
+  #tree div.chg.new .nm::after { background: #2a9d55; }
+  #tree div.warn .ic { color: var(--warn); }
+  #tree div.warn .ic svg.i { color: var(--warn); }
+  #tree div.warn .nm { text-decoration: underline wavy var(--warn); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+  /* Varning på sidan: en liten varningsflagga i övre högra hörnet. */
+  .it.warn::before { content: "!"; position: absolute; right: -6px; top: -6px; width: 13px; height: 13px; border-radius: 50%; background: var(--warn, #a86400); color: #fff; font: 700 9px/13px "Segoe UI", sans-serif; text-align: center; z-index: 8; pointer-events: none; font-style: normal; text-decoration: none; }
+  .it.frame.warn::before { right: auto; left: 8px; }
+  #page.preview .it.warn::before { display: none; }
   #warnPane { flex: 1; overflow: auto; padding: 4px 12px; font-size: 12.5px; }
   #warnings div { padding: 5px 0; border-bottom: 1px solid var(--line); color: var(--warn); }
   #warnings .go { cursor: pointer; border-radius: 4px; padding: 5px 4px; margin: 0 -4px; }
@@ -187,6 +215,9 @@
   .it.overlay .it.overlay { opacity: 1; filter: none; }
   .it.sel.multi { outline: 1px solid var(--sel); }
   .it.sel.primary { outline-width: 3px; }
+  /* Ändrat mot originalet: en prick i övre vänstra hörnet. Nytt objekt: grön prick. */
+  .it.chg::after { content: ""; position: absolute; left: -4px; top: -4px; width: 7px; height: 7px; border-radius: 50%; background: #d98c00; box-shadow: 0 0 0 1.5px #fff; z-index: 7; pointer-events: none; }
+  .it.chg.new::after { background: #2a9d55; }
   .band { position: absolute; border: 1px dashed var(--accent); background: rgba(47,111,214,.08); z-index: 20; pointer-events: none; }
   #page.preview .it.frame, #page.preview .it.window { border-color: transparent; }
   #page.preview .it > .lbl { display: none !important; }
@@ -253,7 +284,7 @@
   .modal .row { display: flex; gap: 8px; margin-top: 12px; justify-content: flex-end; align-items: center; }
   .modal .grid2 { display: grid; grid-template-columns: 120px 1fr; gap: 6px 10px; align-items: center; margin-bottom: 8px; }
   .modal input[type=text] { border: 1px solid var(--line2); border-radius: 4px; padding: 4px 6px; }
-  #toast { position: fixed; bottom: 36px; left: 50%; transform: translateX(-50%); background: #222; color: #fff; padding: 6px 14px; border-radius: var(--r); opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 60; }
+  #toast { position: fixed; bottom: 36px; left: 50%; transform: translateX(-50%); max-width: 420px; background: #222; color: #fff; padding: 8px 14px; border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.18); font-size: 12.5px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 60; }
   #toast.show { opacity: .92; }
   /* linjaler, panorering, guider, högerklick */
   #stage { position: relative; min-height: 0; min-width: 0; }
@@ -328,7 +359,7 @@
       <button id="bProjQuick"><span data-i="save"></span>Spara projekt<span class="kb">Ctrl+S</span></button>
       <button id="bProj"><span data-i="folder"></span>Alla projekt…</button>
     </div></div>
-  <div class="menu" id="mnuSave"><button class="primary">Spara<span data-i="down"></span></button>
+  <div class="menu splitbtn" id="mnuSave"><button class="primary main" id="bSaveMain" title="Spara i databasen: SQL för databasen…">Spara</button><button class="primary" title="Fler sätt att spara" aria-label="Fler sätt att spara"><span data-i="down"></span></button>
     <div class="list">
       <button id="bSql"><span data-i="db"></span>SQL för databasen…</button>
       <button id="bCopy"><span data-i="copy"></span>Kopiera mall</button>
@@ -344,7 +375,7 @@
       <div class="lbox"><label class="searchbox"><span data-i="search"></span><input type="text" id="search" placeholder="Sök term, tabell, text"></label></div>
       <div class="lbox"><select id="selCopy" title="Kopia"></select><label class="treeinv" title="Visa osynliga fönster och fält, och fälten i osynliga fönster"><input type="checkbox" id="cTreeInv"> Visa gömda <span id="treeInvCount" class="muted"></span></label><button id="bTreeFold" class="ghost" title="Fäll ihop alla" hidden>Fäll ihop</button></div>
       <div id="crumb" hidden><span data-i="frame"></span><span>Ram</span><b id="crumbName"></b><span id="crumbInfo" class="muted"></span><button id="bCrumbExit" title="Lämna ramen (Esc)">Lämna</button></div>
-      <div id="tree"></div>
+      <div id="tree" tabindex="0" role="tree" aria-label="Mallens struktur"></div>
     </div>
     <div id="warnPane" hidden><div id="warnings" class="muted">–</div></div>
     <div class="split" data-side="l" title="Dra för att ändra bredd, dubbelklicka för standard"></div>
@@ -376,6 +407,7 @@
         <label title="Samma som Visa gömda i strukturen"><input type="checkbox" id="cInv"> Gömda objekt</label>
         <label title="Skrollfönster och ramar som ligger ovanpå varandra ritas under varandra. Bara visningen ändras, inte mallen."><input type="checkbox" id="cExplode" checked> Dra isär ramar och skrollfönster</label>
         <label title="Övriga öppna mallar i grått bakom"><input type="checkbox" id="cBg" checked> Övriga mallar bakom</label>
+        <label title="Ändrade och nya objekt får en markering i hörnet"><input type="checkbox" id="cChanges" checked> Visa ändringar</label>
         <label><input type="checkbox" id="cRulers" checked> Linjaler</label>
         <label title="Fäst mot kanter och mittlinjer på andra objekt när du drar. Håll Ctrl för att dra fritt."><input type="checkbox" id="cGuides" checked> Smarta guider</label>
         <hr>
@@ -413,7 +445,7 @@
   </div>
   <aside class="right"><div class="split" data-side="r" title="Dra för att ändra bredd, dubbelklicka för standard"></div><div id="props" class="props"><p class="muted">Ingen mall öppnad.</p></div></aside>
 </main>
-<footer><span id="sbPos">–</span><span id="sbSel"></span><span id="projName"></span><span class="spacer"></span><span id="info"></span><span id="sbGrid"></span></footer>
+<footer><span id="sbPos">–</span><span id="sbSel"></span><span id="projName"></span><span class="spacer"></span><span id="info"></span><span id="sbGrid"></span><button id="bUnit" class="ghost unitbtn">pt</button></footer>
 
 <div class="modal" id="mPaste"><div>
   <h2 id="mPasteTitle">Klistra in mall</h2>
@@ -455,6 +487,10 @@
   <div class="row"><button data-close>Avbryt</button><button id="bSamplesOk" class="primary">Spara och visa</button></div>
 </div></div>
 
+<div class="modal" id="mCmd"><div>
+  <label class="searchbox"><span data-i="search"></span><input type="text" id="cmdIn" placeholder="Sök åtgärd eller objekt" aria-label="Sök åtgärd eller objekt" autocomplete="off"></label>
+  <div id="cmdList" role="listbox"></div>
+</div></div>
 <div class="modal" id="mKeys"><div>
   <h2>Kortkommandon</h2>
   <div id="keysBody" class="keys"></div>

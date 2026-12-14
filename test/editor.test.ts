@@ -285,6 +285,41 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     await page.eval(`localStorage.removeItem('rtpl-editor:theme')`);
   });
 
+  test('ändringar och varningar markeras på sidan, och bara det som faktiskt ändrats', async () => {
+    await open(faktura.text);
+    const marked = `[...document.querySelectorAll('#page .it.chg')].map((e) => e.dataset.id + (e.classList.contains('new') ? '+' : ''))`;
+    assert.deepEqual(await page.eval<string[]>(marked), []);
+    const fr = (await ed('find', { kind: 'frame' }))[0];
+    await ed('set', fr.id, { y: fr.y + 20 });
+    assert.deepEqual(await page.eval<string[]>(marked), [fr.id], 'innehållet som följer med ramen räknas inte');
+    await ed('set', fr.id, { y: -40 });
+    assert.ok(await page.eval<boolean>(`document.querySelector('#page [data-id="${fr.id}"]').classList.contains('warn')`), 'utanför sidan ger varningsmarkering');
+    assert.ok(await page.eval<boolean>(`document.querySelector('#tree [data-id="${fr.id}"]').classList.contains('warn')`));
+  });
+
+  test('kommandopalett: Ctrl+K söker åtgärder och objekt', async () => {
+    await open(faktura.text);
+    await page.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }))`);
+    assert.equal(await page.eval<boolean>(`document.querySelector('#mCmd').classList.contains('open')`), true);
+    await page.eval(`(() => { const i = document.querySelector('#cmdIn'); i.value = 'förhandsvisning'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`);
+    assert.equal(await page.eval<boolean>(`document.body.classList.contains('preview') || document.querySelector('#cPreview').checked`), true);
+    assert.equal(await page.eval<boolean>(`document.querySelector('#mCmd').classList.contains('open')`), false);
+    await ed('mode', 'design');
+  });
+
+  test('mm-läge: positionsrutor visas i mm och sparas i pt', async () => {
+    await open(faktura.text);
+    await page.eval(`localStorage.setItem('rtpl-editor:unit', 'pt'), document.querySelector('#bUnit').click()`);
+    const fr = (await ed('find', { kind: 'frame' }))[0];
+    await ed('select', fr.id);
+    const shown = await page.eval<string>(`document.querySelector('#props [data-k="x"]').value`);
+    assert.equal(parseFloat(shown), Math.round(fr.x * 25.4 / 72 * 10) / 10);
+    await page.eval(`(() => { const i = document.querySelector('#props [data-k="x"]'); i.value = '50'; i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    assert.equal((await ed('get', fr.id)).x, Math.round(50 / (25.4 / 72)));
+    await page.eval(`document.querySelector('#bUnit').click(), localStorage.removeItem('rtpl-editor:unit')`);
+    assertValid(await ed('template'));
+  });
+
   test('lägen och förhandsvisning är skrivskyddad', async () => {
     await open(plock.text);
     assert.equal(await ed('mode', 'code'), 'code');
