@@ -109,22 +109,20 @@ export function parse(src: string, options: ParseOptions = {}): RtplNode {
     return parts;
   }
 
-  /** Läser ett textfält. `"` i början startar citerad text där `""` är ett citattecken. */
+  /**
+   * Läser ett textfält som jvs01.dll gör: varje `"` växlar citerat läge, och inom citat
+   * avslutar varken `,`, `{`, `}` eller blanktecken värdet. Citattecknen sparas i rå-texten.
+   */
   function readText(): string {
     const s = i;
-    if (src[i] === '"') {
+    let quoted = false;
+    while (i < src.length) {
+      const c = src[i];
+      if (c === '"') { quoted = !quoted; i++; continue; }
+      if (!quoted && (isWs(c) || c === ',' || c === '{' || c === '}')) break;
       i++;
-      for (;;) {
-        if (i >= src.length) throw new RtplSyntaxError('Oavslutad citerad text', s);
-        if (src[i] === '"') {
-          if (src[i + 1] === '"') { i += 2; continue; }
-          i++;
-          break;
-        }
-        i++;
-      }
     }
-    while (i < src.length && !isWs(src[i]) && src[i] !== ',' && src[i] !== '{' && src[i] !== '}') i++;
+    if (quoted) throw new RtplSyntaxError('Oavslutad citerad text', s);
     return src.slice(s, i);
   }
 
@@ -186,21 +184,24 @@ export function structure(node: RtplNode): { values: Value[]; children: RtplNode
   return { values, children };
 }
 
-/** Avkodar ett rått textfält: tar bort citattecken och `""` → `"`. */
+/** Avkodar ett rått textfält som jvs01.dll: alla `"` tas bort (de växlar bara citerat läge). */
 export function decode(raw: string): string {
-  if (raw.startsWith('"')) {
-    const end = raw.lastIndexOf('"');
-    if (end > 0) return raw.slice(1, end).replace(/""/g, '"') + raw.slice(end + 1);
-  }
-  return raw;
+  return raw.replace(/"/g, '');
 }
 
-/** Kodar ett värde för mallen. Kastar fel för `{` och `}`, som Jeeves inte kan läsa. */
+/** Längsta värde jvs01.dll läser; längre värden kortas och inläsningen misslyckas. */
+export const MAX_VALUE_LENGTH = 1022;
+
+/**
+ * Kodar ett värde för mallen som jvs01.dll skriver det: citat runt värdet bara om det
+ * innehåller komma. Kastar fel för tecken som Jeeves inte kan lagra.
+ */
 export function encode(value: string): string {
   if (/[{}]/.test(value)) throw new Error('Värdet får inte innehålla { eller } (Jeeves kan inte läsa det)');
+  if (value.includes('"')) throw new Error('Värdet får inte innehålla " (Jeeves tar bort citattecken när mallen läses)');
   if (/[\x00-\x1f]/.test(value)) throw new Error('Värdet får inte innehålla radbrytningar eller styrtecken');
-  if (value.includes(',') || value.startsWith('"')) return '"' + value.replace(/"/g, '""') + '"';
-  return value;
+  if (value.length > MAX_VALUE_LENGTH) throw new Error(`Värdet får vara högst ${MAX_VALUE_LENGTH} tecken (Jeeves kortar längre värden och mallen går inte att läsa)`);
+  return value.includes(',') ? '"' + value + '"' : value;
 }
 
 /** Noder som saknar avslutande `}` (mallen är trunkerad eller felsparad). */

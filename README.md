@@ -177,4 +177,4 @@ for (const frame of t.frames)
 const sparad = t.serialize(); // ändrar bara de värden som satts
 ```
 
-`set()` kodar värdet som Jeeves vill ha det: citat vid komma, `""` för citattecken. Värden med `{`, `}` eller radbrytningar avvisas, eftersom Jeeves inte kan läsa dem.
+`set()` kodar värdet som Jeeves vill ha det: citat runt värdet om det innehåller komma. Värden med `"`, `{`, `}`, radbrytningar eller fler än 1 022 tecken avvisas, eftersom Jeeves inte kan läsa dem (Jeeves tar bort alla citattecken när mallen läses).

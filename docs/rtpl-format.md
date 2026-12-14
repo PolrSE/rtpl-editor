@@ -42,6 +42,8 @@ Evidens (REA, sha256 `df57117f…` för jvs01.dll):
 - Därefter kommer ev. barnnoder direkt efter sista fältet, utan komma.
 - Radbrytningar är bara blanktecken. Jeeves skriver geometrin på en rad och typsnittet på nästa. Behåll det vid skrivning.
 - Strängar med komma citeras: `"Egna företaget, best header"`. Fältvärden får **inte** innehålla `{` eller `}`. Felmeddelandet "Fixed text must not contain any of {}" visar att `{` och `}` inte kan escapas. **[kod]**
+- **Citattecken kan inte lagras.** Läsaren i jvs01.dll (FUN_18006d630) behandlar varje `"` som en växel för citerat läge och tar bort den. Det gäller var som helst i värdet, inte bara i början. `""` blir alltså ingenting, och ett ensamt `"` gör att följande komman räknas in i värdet tills nästa `"`. Inom citat avslutar varken `,`, `{`, `}` eller radbrytning värdet. Utanför citat avslutar bara `,`, `{` och `}`. **[kod]**
+- Ett strängvärde får vara högst 1 022 tecken. Längre värden loggas som "String buffer overflow attempt detected, string truncated" och inläsningen misslyckas. **[kod]**
 - Y/N-flaggor läses som första tecknet, versal-okänsligt: `Y` = sant. **[kod]**
 - Enhet: punkter (1/72 tum), sidan A4 = 595×842. Pappersmått anges dock i 0,1 mm. **[kod]**: läsaren räknar om skrivarens pixlar med `/(LOGPIXELS/72)`.
 
@@ -270,6 +272,8 @@ Jeeves läsare tål dessa, så parsern gör det också och rapporterar dem som v
 | `FTMMESSAGE` wParam 4 tar ett fönsternamn vid utskrift. Namn som innehåller `_pagebreak_header`, `_pagebreak_footer` eller `_outonpageoverflow` behandlas som sidhuvud eller sidfot vid sidbrytning. Rapportmotorn lägger alltså på ramtaggarna som suffix på namnet. | **[kod]** |
 | wParam 2 sätter rapportens standardtypsnitt: `DefReportFontName`, `DefReportFontSize`, `DefReportFontBold` och samma med `Header` för rubriker. De används när en mall genereras. | **[kod]** |
 | Exportformat (EDM/fil), index 0–10: pdf, rtf, htm, txt, xls, bmp, jpg, gif, emf, wmf, tif. | **[kod]** |
+| **Skrivaren** (Save): ram FUN_180046f40, fönster FUN_18000c8b0, fält FUN_180021c40, typsnitt FUN_180028520, kopia FUN_1800163f0, huvud FUN_18003b2f0. Fönster-, fält-, tabell-, ledtexts- och typsnittsnamn skrivs med FUN_18006d200: värdet omges av `"` bara om det innehåller komma. Citattecken i värdet dubblas inte. Ramnamnet skrivs utan citering. | **[kod]** |
+| Radslut skrivs som CRLF: efter ramens fält, efter fönstrets geometri, efter fältets FieldType, och efter `}`. En överlagrad mall skrivs utan yttre `{ }` runt ramen. | **[kod]** |
 
 ### Fortsättningsramar (ContinuationFrame [9])
 
@@ -298,4 +302,4 @@ Två ramar med samma namn i en kopia förekommer inte i korpusen. jvs01 skulle b
 - Att CopyQuestion är just dialogkontroll 106 (OK-hanteraren ej spårad).
 - Svenska dialogtexter: etiketterna ovan är översättningar av de engelska; svensk språkresurs ej hittad.
 - Vad heltalen b, c, d och e i `GenerateField` betyder (§11). jvs01 hämtar dem via `pTemplateGetField`-callbacken. Läsaren av den posten är inte spårad.
-- Spårning av skrivaren (Save) i jvs01.dll, för att bekräfta exakt utskriftsformat och citering av `"`.
+- Om jvs01.dll läser mallar med bara LF som radslut. Skrivaren använder CRLF, korpusexporten har bara LF, och läsaren hoppar inte över blanktecken generellt (FUN_18000fdf0 läser tecken för tecken). Editorn skriver LF.

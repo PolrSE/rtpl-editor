@@ -34,12 +34,21 @@ test('tomma fält, citat och inline-nod bevaras', () => {
   assert.equal(values[1].kind === 'text' && values[1].part.raw, '');
 });
 
+test('citat mitt i ett värde växlar läge som i jvs01.dll', () => {
+  const n = parse('{a"b,c"d,e}');
+  const { values } = structure(n.parts.find((p) => p.type === 'node')!.node);
+  assert.equal(values.length, 2);
+  assert.equal(values[0].kind === 'text' && decode(values[0].part.raw), 'ab,cd');
+});
+
 test('decode/encode', () => {
   assert.equal(decode('"Egna, header"'), 'Egna, header');
-  assert.equal(decode('"a""b"'), 'a"b');
+  assert.equal(decode('"a""b"'), 'ab');
+  assert.equal(decode('a"b,c"d'), 'ab,cd');
   assert.equal(encode('Egna, header'), '"Egna, header"');
   assert.equal(encode(' '), ' ');
-  assert.equal(encode('12" rör'), '12" rör');
+  assert.throws(() => encode('12" rör'));
+  assert.throws(() => encode('x'.repeat(1023)));
   assert.throws(() => encode('a{b'));
   assert.throws(() => encode('rad\nbrytning'));
 });
