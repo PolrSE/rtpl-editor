@@ -1,0 +1,124 @@
+# rtpl-editor
+
+Eget verktyg för Jeeves rapportmallar (tabellen `rtpl`), som ersättning för den inbyggda mallhanteraren.
+
+Förlustfri parser och serializer i TypeScript, plus en fristående webbeditor i en enda HTML-fil.
+
+Verktyget är inte en produkt från eller kopplat till Jeeves. Formatet är beskrivet utifrån hur mallarna ser ut och hur Jeeves egen mallhanterare läser dem, se [docs/rtpl-format.md](docs/rtpl-format.md). Ta alltid en kopia av mallen innan du sparar en ändring i databasen.
+
+## Webbeditorn
+
+Öppna [`web/rtpl-editor.html`](web/rtpl-editor.html) direkt i webbläsaren. Det är en fristående fil utan server och utan beroenden. Ingen mall lämnar datorn.
+
+1. Klistra in kolumnen `template` ur `rtpl`, eller dra in en `.rtpl`-fil.
+2. Mallen ritas i skala, i punkter. Klicka i ytan eller i trädet för att markera.
+3. Dra för att flytta. Ramar och fönster flyttar med sitt innehåll. Handtaget nere till höger ändrar storlek.
+   - `←↑→↓` flyttar 1 pt, med `Shift` 10 pt.
+   - `Ctrl+Z`/`Ctrl+Y` ångrar och gör om.
+   - `Ctrl+D` duplicerar och `Delete` tar bort.
+   - Flera objekt markerar du med `Ctrl`-klick (i ytan eller trädet), genom att dra en ruta på tom yta eller med `Ctrl+A` (alla av samma slag i samma fönster eller ram). Rutan väljer fält i första hand, annars fönster, annars ramar.
+   - Med flera markerade justerar och fördelar du med knapparna i verktygsraden, mot det först markerade objektet (tjockare ram). Samma bredd, höjd och storlek finns i egenskapspanelen. Flytta och ta bort gäller alla markerade.
+4. Egenskapspanelen använder hjälpens begrepp: Längd, Undertryck vid noll, Klipp text, Skrolltyp, Offset och så vidare. Ändrade värden markeras. Värden som Jeeves sätter själv, eller vars betydelse inte är helt verifierad, ligger under **Avancerat**.
+5. Hämta ut mallen igen under **Spara**, på något av tre sätt:
+   - **Kopiera mall**.
+   - **Ladda ner**.
+   - **SQL…**: en `UPDATE` i en transaktion som slutar med `ROLLBACK` tills du själv byter till `COMMIT`.
+
+### Arbeta snabbt
+
+Tryck `?` i editorn för hela listan med kortkommandon.
+
+- **Panorera:** håll mellanslag och dra, eller dra med mittenknappen.
+- **Zooma:** `Ctrl` + mushjul zoomar mot markören. `Ctrl+0` anpassar sidan (eller ramen i fokusläget), `Ctrl+1` ger 100 %.
+- **Smarta guider:** objekt fäster mot kanter och mittlinjer på andra objekt i samma ram, och avståndet till närmaste granne visas. Håll `Ctrl` under draget för att dra fritt. Guiderna stängs av under **Visa**.
+- **Shift+dra** låser riktningen, **Alt+dra** drar ut en kopia. Position och förflyttning visas medan du drar.
+- **Kopiera och klistra in** (`Ctrl+C`, `Ctrl+X`, `Ctrl+V`) fungerar även mellan mallar och mellan flikar. Fält klistras in i det markerade fönstret, fönster i ramen. Fält räknas om mellan version 26 och äldre versioner.
+- **Högerklick** ger en meny för det markerade. **Lägg överst och underst** (`Ctrl+Shift+↑/↓`) ändrar ordningen i mallen, och för skrollfönster är det också utskriftsordningen.
+- **Linjaler** visar koordinater i pt, med det markerade och muspekaren utmärkta. I fokusläget utgår de från ramens hörn.
+- `Tab` och `Shift+Tab` stegar mellan objekt på samma nivå, och `F2` eller `Enter` går till namnfältet.
+
+### Projekt (sparas i webbläsaren)
+
+Arbetet sparas automatiskt i webbläsarens localStorage. Det gäller rapporten, överlagringarna, ändringarna och SQL-uppgifterna. När du öppnar editorn igen visas **Fortsätt där du var**.
+
+- **Projekt…** sparar arbetsytan under ett namn, till exempel "Orderbekräftelse". Där kan du också öppna och ta bort sparade projekt. `Ctrl+S` sparar det öppna projektet.
+- Ett projekt behåller originaltexten från databasen. Ändringsmarkeringen och SQL:en räknas därför fortfarande mot databasen.
+- Allt ligger bara i den här webbläsaren på den här datorn och skickas ingenstans. Ångrahistoriken sparas inte. Att rensa webbläsardata tar bort projekten.
+
+### Fokusläge: en ram i taget
+
+Dubbelklicka på en ram eller på något i den, eller dubbelklicka på ramen i trädet. Du kan också klicka **Redigera ramen i fokusläge** i egenskapspanelen.
+
+- **Övriga ramar:** de tonas ner och låses. Ytan zoomar så att ramen fyller bredden.
+- **Markering:** klick, ruta och `Ctrl+A` når bara ramens fönster och fält.
+- **Trädet:** det visar bara ramens innehåll, och överst står vilken ram du är i.
+- **Koordinater:** X och Y visas relativt ramens hörn ("X i ramen"). Värdet på sidan står i verktygstipset. Editorn räknar om till absoluta koordinater när den sparar, eftersom formatet bara har absoluta koordinater.
+- **Varningar:** fält som sticker ut ur sitt fönster och fönster som sticker ut ur ramen visas överst.
+- **Lämna:** `Esc` avmarkerar först och lämnar sedan ramen. **Lämna ramen** eller dubbelklick på tom yta fungerar också.
+
+Att ändra X eller Y i egenskapspanelen flyttar nu ett fönster eller en ram tillsammans med innehållet, precis som när du drar.
+
+### Förhandsvisning
+
+**Förhandsvisning** visar exempelvärden i datafälten och döljer hjälpramar, namn och osynliga objekt. Rutan bredvid anger antal exempelrader.
+
+- Skrollfönstren i en ram läggs efter varandra i mallens ordning, rad för rad, tills ramen är full. Fönster för sidbrytning (namn med `pagebreak`) och delsummor (skrolltyp 101/102) hoppas över. Vilka fönster som faktiskt skrivs per rad bestäms av programmet, så bilden är ungefärlig.
+- **Exempeldata…** tar egna värden, en rad per term: `term=värde` eller `tabell.term=värde`. Skilj värden per rad med `|`. Värdena sparas bara i webbläsaren (localStorage). Termer utan eget värde får en gissning utifrån namn, längd och justering.
+- Förhandsvisningen är skrivskyddad. Stäng den för att flytta objekt.
+
+### Överlagrade mallar (`pgm = mall`)
+
+Sidhuvud och sidfot ligger som egna rader i `rtpl` med `pgm = mall`. Rapportmallens huvud listar vilka den använder.
+
+- **+ Överlagring…** lägger till en överlagrad mall bredvid rapporten. Namnet föreslås från rapportens lista. Klistrar du in eller drar in en överlagrad mall när en rapport är öppen, läggs den till på samma sätt.
+- Listan **Redigerar** byter mall. Mallen du redigerar är aktiv, och de övriga visas i grått bakom: överlagringarna bakom rapporten och rapporten bakom överlagringen. Kryssrutan **Bakom** döljer dem.
+- Varje mall har egen ångrahistorik. Osparade mallar markeras med ● i listan.
+- **SQL…** fyller i `name` och `pgm = mall` för en överlagring. Ändrar du namnet där byter mallen namn i listan.
+- En överlagrad mall kan också öppnas ensam. Den saknar eget mallhuvud, så sidan blir A4 om ingen rapport är öppen.
+
+Begränsningar:
+- Ingen förhandsvisning med data.
+- Nya datafält skapas genom att duplicera ett befintligt och byta term.
+- Teckenbredder är ungefärliga jämfört med Jeeves utskrift.
+
+`web/rtpl-editor.html` genereras från `src/*.ts`, `web/index.src.html` och `web/app.js`. Bygg om filen efter ändringar:
+
+```powershell
+npm run build
+```
+
+| Fil | Innehåll |
+|---|---|
+| [docs/rtpl-format.md](docs/rtpl-format.md) | Formatspecifikation, framtagen ur Jeeves läsare i `plugin\TemplEdit\jvs01.dll` och verifierad mot 1271 mallar |
+| `src/cst.ts` | Förlustfri parser: `serialize(parse(s)) === s` |
+| `src/model.ts` | Typade vyer: mallhuvud, kopia, ram, fönster, fält, typsnitt, med Jeeves egna fältnamn |
+| `test/` | Enhetstester och korpustest |
+| `web/` | Webbeditorn (källor + genererad `rtpl-editor.html`) |
+
+## Köra testerna
+
+Kräver Node 24 eller senare (kör `.ts` direkt). Inga beroenden behövs.
+
+```powershell
+npm test
+```
+
+Korpustestet körs mot riktiga mallar. De ligger aldrig i repot eftersom det är kunddata. Exportera `rtpl` till en mapp med en `.rtpl`-fil per mall (UTF-8) och peka ut mappen:
+
+```powershell
+$env:RTPL_CORPUS = 'C:\temp\rtpl'; npm test
+```
+
+## Exempel
+
+```ts
+import { RtplTemplate } from './src/model.ts';
+
+const t = RtplTemplate.parse(templateText);
+for (const frame of t.frames)
+  for (const w of frame.windows)
+    for (const f of w.fields) if (f.get('table') === '__func') f.set('invisible', true);
+const sparad = t.serialize(); // ändrar bara de värden som satts
+```
+
+`set()` kodar värdet som Jeeves vill ha det: citat vid komma, `""` för citattecken. Värden med `{`, `}` eller radbrytningar avvisas, eftersom Jeeves inte kan läsa dem.

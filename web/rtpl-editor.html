@@ -1,0 +1,2844 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<title>rtpl-editor – Jeeves rapportmallar</title>
+<!-- Genererad av web/build.mjs från src/*.ts + web/app.js. Redigera inte denna fil direkt. -->
+<style>
+  :root {
+    --bg: #f1f0ed; --panel: #fff; --line: #e3e1dc; --line2: #cfccc5; --text: #1f1e1c; --muted: #6f6d67; --faint: #9a978f;
+    --accent: #2f6fd6; --accent-soft: #e8effb; --accent-text: #1d4f9e; --warn: #a86400; --warn-soft: #fbf0dc; --danger: #b8322a;
+    --frame: #a3a097; --window: #7d9bd3; --field: #1f1e1c; --sel: #ff7a00; --hover: rgba(0,0,0,.045); --on: rgba(0,0,0,.07);
+    --r: 6px;
+    font: 13px/1.4 "Segoe UI", system-ui, sans-serif; color: var(--text);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: grid; grid-template-rows: auto 1fr auto; background: var(--bg); }
+  button, select, input { font: inherit; color: inherit; }
+  button { border: 1px solid var(--line2); background: var(--panel); border-radius: var(--r); padding: 3px 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+  button:hover { background: #f6f5f2; }
+  button.primary { background: var(--text); border-color: var(--text); color: #fff; }
+  button.primary:hover { background: #3a3936; }
+  button.ghost { border-color: transparent; background: none; color: var(--muted); padding: 4px 6px; }
+  button.ghost:hover { background: var(--hover); color: var(--text); }
+  button:disabled, button.ghost:disabled { opacity: .35; cursor: default; background: none; }
+  svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; flex: none; }
+  .spacer { flex: 1; }
+  .muted { color: var(--muted); }
+  kbd { font: 11px Consolas, monospace; border: 1px solid var(--line2); border-radius: 3px; padding: 0 3px; background: #fafafa; }
+
+  /* översta raden */
+  header { display: flex; gap: 6px; align-items: center; padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--line); min-width: 0; }
+  header h1 { font-size: 14px; margin: 0 6px 0 2px; font-weight: 600; }
+  #docTabs { display: flex; gap: 2px; min-width: 0; overflow-x: auto; }
+  #docTabs button { border-color: transparent; background: none; color: var(--muted); padding: 4px 10px; }
+  #docTabs button:hover { background: var(--hover); }
+  #docTabs button.on { background: var(--on); color: var(--text); font-weight: 600; }
+  #docTabs .kind { color: var(--faint); font-weight: 400; margin-right: 2px; }
+  .seg { display: inline-flex; border: 1px solid var(--line2); border-radius: var(--r); overflow: hidden; flex: none; }
+  .seg button { border: 0; border-radius: 0; background: var(--panel); color: var(--muted); padding: 3px 10px; }
+  .seg button + button { border-left: 1px solid var(--line2); }
+  .seg button.on { background: var(--on); color: var(--text); font-weight: 600; }
+  .pill { font-size: 11.5px; padding: 2px 9px; border-radius: 999px; background: var(--on); color: var(--muted); white-space: nowrap; }
+  .pill.dirty { background: var(--warn-soft); color: var(--warn); }
+
+  /* menyer */
+  .menu { position: relative; flex: none; }
+  .menu > .list { position: absolute; right: 0; top: calc(100% + 4px); min-width: 210px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.12); padding: 4px; z-index: 40; display: none; }
+  .menu.left > .list { left: 0; right: auto; }
+  .menu.open > .list { display: block; }
+  .list button, .list label, .list .item { display: flex; width: 100%; border: 0; background: none; border-radius: 4px; padding: 5px 8px; gap: 8px; align-items: center; cursor: pointer; text-align: left; }
+  .list button:hover, .list label:hover { background: var(--hover); }
+  .list .kb { margin-left: auto; color: var(--faint); font-size: 11px; }
+  .list hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
+  .list .item { cursor: default; color: var(--muted); }
+  .list select, .list input[type=number] { margin-left: auto; padding: 1px 4px; border: 1px solid var(--line2); border-radius: 4px; }
+
+  main { display: grid; grid-template-columns: 260px minmax(0, 1fr) 300px; min-height: 0; }
+  aside { background: var(--panel); min-height: 0; display: flex; flex-direction: column; }
+  aside.left { border-right: 1px solid var(--line); }
+  aside.right { border-left: 1px solid var(--line); overflow: auto; }
+
+  /* vänsterpanel */
+  .ltabs { padding: 8px 10px 6px; }
+  .ltabs .seg { width: 100%; }
+  .ltabs .seg button { flex: 1; justify-content: center; }
+  .lbox { padding: 0 10px 6px; display: flex; gap: 6px; align-items: center; }
+  .searchbox { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line2); border-radius: var(--r); padding: 3px 7px; flex: 1; min-width: 0; background: var(--panel); }
+  .searchbox input { border: 0; outline: 0; flex: 1; min-width: 0; padding: 0; background: none; }
+  .searchbox svg { color: var(--faint); }
+  #selCopy { border: 1px solid var(--line2); border-radius: var(--r); padding: 2px 4px; width: 100%; }
+  #tree { flex: 1; overflow: auto; padding: 2px 6px 8px; font-size: 12.5px; }
+  #tree div { padding: 2px 6px; white-space: nowrap; cursor: pointer; overflow: hidden; text-overflow: ellipsis; border-radius: 4px; display: flex; align-items: center; gap: 5px; }
+  #tree div:hover { background: var(--hover); }
+  #tree div.sel { background: var(--accent-soft); color: var(--accent-text); }
+  #tree svg.i { width: 14px; height: 14px; color: var(--faint); }
+  #tree div.sel svg.i { color: var(--accent); }
+  #tree .k-frame { font-weight: 600; margin-top: 4px; }
+  #tree .k-window { padding-left: 16px; }
+  #tree .k-field { padding-left: 30px; }
+  #tree .inv { opacity: .5; }
+  #tree .tag { color: var(--faint); overflow: hidden; text-overflow: ellipsis; }
+  #warnPane { flex: 1; overflow: auto; padding: 4px 12px; font-size: 12.5px; }
+  #warnings div { padding: 5px 0; border-bottom: 1px solid var(--line); color: var(--warn); }
+  #warnCount { font-size: 11px; background: var(--warn-soft); color: var(--warn); border-radius: 999px; padding: 0 6px; margin-left: 4px; }
+  #warnCount:empty { display: none; }
+  #info { padding: 8px 12px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--muted); }
+  #crumb { margin: 0 10px 6px; padding: 5px 8px; border-radius: var(--r); background: var(--accent-soft); color: var(--accent-text); font-size: 12px; display: flex; gap: 6px; align-items: center; }
+  #crumb button { margin-left: auto; padding: 1px 7px; font-size: 12px; }
+
+  /* yta */
+  #canvasWrap { overflow: auto; min-height: 0; position: relative; }
+  #ctool { position: sticky; top: 8px; z-index: 30; margin: 8px 12px 0; display: flex; gap: 2px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 3px 6px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+  #ctool #zoom { border: 0; background: none; padding: 2px; }
+  #ctool .rows { display: none; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
+  body.preview #ctool .rows { display: inline-flex; }
+  #ctool .rows input { width: 46px; border: 1px solid var(--line2); border-radius: 4px; padding: 1px 4px; }
+  #empty { max-width: 640px; margin: 32px auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 22px 24px; }
+  #empty h2 { margin-top: 0; font-size: 17px; font-weight: 600; }
+  #empty textarea, .modal textarea { width: 100%; height: 240px; font: 12px/1.35 Consolas, monospace; border: 1px solid var(--line2); border-radius: var(--r); padding: 8px; }
+  #recent table td { padding: 6px 0; border-top: 1px solid var(--line); }
+  #page { position: relative; margin: 20px auto 40px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 0 0 1px rgba(0,0,0,.04); }
+  #page.grid { background-image: linear-gradient(#eef0f4 1px, transparent 1px), linear-gradient(90deg, #eef0f4 1px, transparent 1px); }
+  .it { position: absolute; }
+  .it.frame { border: 1px dotted var(--frame); }
+  .it.window { border: 1px dashed var(--window); }
+  .it.window > .lbl, .it.frame > .lbl { position: absolute; top: -13px; left: -1px; font: 9px/12px "Segoe UI", sans-serif; color: var(--window); white-space: nowrap; pointer-events: none; display: none; }
+  .it.frame > .lbl { color: var(--frame); }
+  #page.labels .it > .lbl, .it.sel > .lbl { display: block; }
+  .it.field { white-space: pre; overflow: visible; line-height: 1.15; cursor: default; }
+  .it.field.data { background: rgba(47,111,214,.07); color: #173f86; }
+  .it.field.fixed { color: var(--field); }
+  .it.field.bmp { background: repeating-linear-gradient(45deg,#f2f2f2,#f2f2f2 4px,#e4e4e4 4px,#e4e4e4 8px); color: var(--muted); font-size: 9px !important; }
+  .it.inv { opacity: .35; }
+  #page.hideInv .it.inv { display: none; }
+  .it.sel { outline: 2px solid var(--sel); outline-offset: 0; z-index: 5; }
+  .it.overlay { pointer-events: none; opacity: .45; filter: grayscale(1); }
+  .it.sel.multi { outline: 1px solid var(--sel); }
+  .it.sel.primary { outline-width: 3px; }
+  .band { position: absolute; border: 1px dashed var(--accent); background: rgba(47,111,214,.08); z-index: 20; pointer-events: none; }
+  #page.preview .it.frame, #page.preview .it.window { border-color: transparent; }
+  #page.preview .it > .lbl { display: none !important; }
+  #page.preview .it.field.data { background: none; color: inherit; }
+  #page.preview .it.inv { display: none; }
+  #page.preview .it.overlay { opacity: 1; filter: none; }
+  .it.ghost { pointer-events: none; }
+  .it.frame.dim { opacity: .25; pointer-events: none; }
+  .it.frame.focus { outline: 1px solid var(--accent); outline-offset: 2px; }
+  .handle { position: absolute; right: -5px; bottom: -5px; width: 9px; height: 9px; background: var(--sel); border: 1px solid #fff; cursor: nwse-resize; z-index: 6; }
+
+  /* inspektor */
+  .props { padding: 12px 14px 18px; }
+  .props .head { display: flex; align-items: center; gap: 8px; }
+  .props .head svg.i { width: 18px; height: 18px; color: var(--faint); }
+  .props .head b { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .props .sub { color: var(--muted); font-size: 12px; margin: 2px 0 4px; }
+  .props .sec { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .props .sec > .t { font-size: 11.5px; color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; }
+  .props table { width: 100%; border-collapse: collapse; }
+  .props td { padding: 2px 0; vertical-align: middle; }
+  .props td.l { color: var(--muted); width: 46%; padding-right: 8px; font-size: 12px; }
+  .props input[type=text], .props input[type=number], .props select { width: 100%; padding: 3px 6px; border: 1px solid var(--line2); border-radius: 4px; background: var(--panel); }
+  .props .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .props .grid label { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line2); border-radius: 4px; padding: 0 0 0 7px; }
+  .props .grid label span { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+  .props .grid input { border: 0 !important; padding: 3px 6px 3px 0 !important; min-width: 0; text-align: right; }
+  .props .checks label { display: flex; align-items: center; gap: 7px; padding: 2px 0; cursor: pointer; }
+  .props .tools { display: flex; gap: 6px; margin-top: 6px; }
+  .props .tog { display: inline-flex; border: 1px solid var(--line2); border-radius: 4px; overflow: hidden; }
+  .props .tog label { padding: 3px 8px; cursor: pointer; color: var(--muted); display: inline-flex; }
+  .props .tog label + label { border-left: 1px solid var(--line2); }
+  .props .tog input { display: none; }
+  .props .tog label:has(input:checked) { background: var(--on); color: var(--text); }
+  .props .changed { box-shadow: inset 3px 0 0 var(--warn); }
+  .props .grid label:has(.changed), .props .checks label:has(.changed) { box-shadow: inset 3px 0 0 var(--warn); }
+  .props .hint { color: var(--muted); font-size: 11.5px; }
+  .props details > summary { cursor: pointer; font-size: 11.5px; color: var(--muted); list-style: none; display: flex; justify-content: space-between; }
+  .props details > summary::after { content: "›"; transition: transform .15s; }
+  .props details[open] > summary::after { transform: rotate(90deg); }
+  .props details > table { margin-top: 6px; }
+  .props .alignbar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 4px 0; }
+  .props .alignbar button { justify-content: center; padding: 3px 4px; font-size: 12px; }
+
+  /* statusrad */
+  footer { display: flex; gap: 18px; align-items: center; padding: 3px 12px; background: var(--panel); border-top: 1px solid var(--line); color: var(--muted); font-size: 11.5px; }
+
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.3); display: none; align-items: center; justify-content: center; z-index: 50; }
+  .modal.open { display: flex; }
+  .modal > div { background: var(--panel); border-radius: 10px; padding: 18px 20px; width: min(760px, 92vw); max-height: 90vh; overflow: auto; box-shadow: 0 16px 48px rgba(0,0,0,.2); }
+  .modal h2 { margin: 0 0 10px; font-size: 16px; font-weight: 600; }
+  .modal .row { display: flex; gap: 8px; margin-top: 12px; justify-content: flex-end; align-items: center; }
+  .modal .grid2 { display: grid; grid-template-columns: 120px 1fr; gap: 6px 10px; align-items: center; margin-bottom: 8px; }
+  .modal input[type=text] { border: 1px solid var(--line2); border-radius: 4px; padding: 4px 6px; }
+  #toast { position: fixed; bottom: 36px; left: 50%; transform: translateX(-50%); background: #222; color: #fff; padding: 6px 14px; border-radius: var(--r); opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 60; }
+  #toast.show { opacity: .92; }
+  /* linjaler, panorering, guider, högerklick */
+  #stage { position: relative; min-height: 0; min-width: 0; }
+  #stage #canvasWrap { position: absolute; inset: 0; }
+  body.rulers #stage #canvasWrap { top: 18px; left: 18px; }
+  #rulerTop, #rulerLeft, #rulerCorner { position: absolute; display: none; background: var(--panel); }
+  body.rulers #rulerTop { display: block; left: 18px; top: 0; height: 18px; border-bottom: 1px solid var(--line); }
+  body.rulers #rulerLeft { display: block; top: 18px; left: 0; width: 18px; border-right: 1px solid var(--line); }
+  body.rulers #rulerCorner { display: block; left: 0; top: 0; width: 18px; height: 18px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  body.space #canvasWrap, body.space #canvasWrap * { cursor: grab !important; }
+  body.panning, body.panning * { cursor: grabbing !important; user-select: none; }
+  body.copying, body.copying * { cursor: copy !important; }
+  .guide { position: absolute; z-index: 30; pointer-events: none; background: #e0339c; }
+  .guide.v { top: 0; bottom: 0; width: 1px; }
+  .guide.h { left: 0; right: 0; height: 1px; }
+  .measure { position: absolute; z-index: 30; pointer-events: none; border: 0 dashed #e0339c; }
+  .measure.h { height: 0; border-top-width: 1px; }
+  .measure.v { width: 0; border-left-width: 1px; }
+  .measure span { position: absolute; font: 10px/14px "Segoe UI", sans-serif; background: #e0339c; color: #fff; padding: 0 4px; border-radius: 3px; white-space: nowrap; }
+  .measure.h span { left: 50%; top: 2px; transform: translateX(-50%); }
+  .measure.v span { top: 50%; left: 3px; transform: translateY(-50%); }
+  #dragInfo { position: absolute; z-index: 31; pointer-events: none; font: 11px/16px "Segoe UI", sans-serif; background: #1f1e1c; color: #fff; padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
+  .it.ghostcopy { opacity: .6; pointer-events: none; }
+  #ctx { position: fixed; z-index: 70; min-width: 230px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.14); padding: 4px; display: none; }
+  #ctx.open { display: block; }
+  #ctx button:disabled { opacity: .4; cursor: default; background: none; }
+  .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 28px; }
+  .keys h3 { grid-column: 1 / -1; font-size: 12px; color: var(--muted); font-weight: 600; margin: 10px 0 0; }
+  .keys div { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+  .keys kbd { white-space: nowrap; }
+</style>
+</head>
+<body>
+<header>
+  <h1>rtpl-editor</h1>
+  <div class="menu left" id="mnuOpen"><button><span data-i="file"></span>Öppna<span data-i="down"></span></button>
+    <div class="list">
+      <button id="bOpen"><span data-i="paste"></span>Klistra in mall…<span class="kb">Ctrl+V</span></button>
+      <button id="bFile"><span data-i="file"></span>Öppna fil…</button>
+      <hr><button id="bOverlay"><span data-i="layers"></span>Lägg till överlagring…</button>
+    </div></div>
+  <input type="file" id="fileIn" accept=".rtpl,.txt" hidden>
+  <span class="sep"></span>
+  <div id="docTabs"></div>
+  <div class="spacer"></div>
+  <input type="checkbox" id="cPreview" hidden>
+  <div class="seg" id="modeSeg"><button data-mode="design" class="on">Design</button><button data-mode="preview">Förhandsvisning</button></div>
+  <span id="status" class="pill">Ingen mall</span>
+  <div class="menu" id="mnuProj"><button><span data-i="folder"></span>Projekt<span data-i="down"></span></button>
+    <div class="list">
+      <button id="bProjQuick"><span data-i="save"></span>Spara projekt<span class="kb">Ctrl+S</span></button>
+      <button id="bProj"><span data-i="folder"></span>Alla projekt…</button>
+    </div></div>
+  <div class="menu" id="mnuSave"><button class="primary">Spara<span data-i="down"></span></button>
+    <div class="list">
+      <button id="bSql"><span data-i="db"></span>SQL för databasen…</button>
+      <button id="bCopy"><span data-i="copy"></span>Kopiera mall</button>
+      <button id="bSave"><span data-i="download"></span>Ladda ner .rtpl</button>
+    </div></div>
+</header>
+<main>
+  <aside class="left">
+    <div class="ltabs"><div class="seg"><button data-pane="tree" class="on">Struktur</button><button data-pane="warn">Varningar<span id="warnCount"></span></button></div></div>
+    <div id="treePane" style="display:flex;flex-direction:column;min-height:0;flex:1">
+      <div class="lbox"><label class="searchbox"><span data-i="search"></span><input type="text" id="search" placeholder="Sök term, tabell, text"></label></div>
+      <div class="lbox"><select id="selCopy" title="Kopia"></select></div>
+      <div id="crumb" hidden><span data-i="frame"></span><b id="crumbName"></b><button id="bCrumbExit" title="Lämna ramen (Esc)">Lämna</button></div>
+      <div id="tree"></div>
+    </div>
+    <div id="warnPane" hidden><div id="warnings" class="muted">–</div></div>
+    <div id="info" class="muted">–</div>
+  </aside>
+  <div id="stage"><canvas id="rulerTop"></canvas><canvas id="rulerLeft"></canvas><div id="rulerCorner"></div>
+  <div id="canvasWrap">
+    <div id="ctool" hidden>
+      <button class="ghost" id="bUndo" title="Ångra (Ctrl+Z)"><span data-i="undo"></span></button>
+      <button class="ghost" id="bRedo" title="Gör om (Ctrl+Y)"><span data-i="redo"></span></button>
+      <span class="sep"></span>
+      <button class="ghost" data-align="left" title="Justera vänster"><span data-i="al-left"></span></button>
+      <button class="ghost" data-align="hcenter" title="Centrera vågrätt"><span data-i="al-hc"></span></button>
+      <button class="ghost" data-align="right" title="Justera höger"><span data-i="al-right"></span></button>
+      <button class="ghost" data-align="top" title="Justera topp"><span data-i="al-top"></span></button>
+      <button class="ghost" data-align="vcenter" title="Centrera lodrätt"><span data-i="al-vc"></span></button>
+      <button class="ghost" data-align="bottom" title="Justera botten"><span data-i="al-bottom"></span></button>
+      <button class="ghost" data-align="distH" title="Fördela vågrätt (minst tre)"><span data-i="dist-h"></span></button>
+      <button class="ghost" data-align="distV" title="Fördela lodrätt (minst tre)"><span data-i="dist-v"></span></button>
+      <span class="sep"></span>
+      <button class="ghost" id="bDup" title="Duplicera (Ctrl+D)"><span data-i="copy"></span></button>
+      <button class="ghost" id="bDel" title="Ta bort (Delete)"><span data-i="trash"></span></button>
+      <span class="spacer"></span>
+      <span class="rows">Rader <input type="number" id="previewRows" value="5" min="1" max="50" title="Antal exempelrader i skrollfönster"></span>
+      <button class="ghost" id="bSamples" title="Egna exempelvärden per term" style="display:none">Exempeldata…</button>
+      <div class="menu" id="mnuView"><button class="ghost"><span data-i="eye"></span>Visa<span data-i="down"></span></button>
+        <div class="list">
+          <label><input type="checkbox" id="cGrid"> Rutnät</label>
+          <label title="Fäst mot rutnätet vid flytt"><input type="checkbox" id="cSnap"> Fäst mot rutnät</label>
+          <label><input type="checkbox" id="cLabels" checked> Namn på ramar och fönster</label>
+          <label><input type="checkbox" id="cInv" checked> Osynliga objekt</label>
+          <label title="Övriga öppna mallar i grått bakom"><input type="checkbox" id="cBg" checked> Övriga mallar bakom</label>
+          <label><input type="checkbox" id="cRulers" checked> Linjaler</label>
+          <label title="Fäst mot kanter och mittlinjer på andra objekt när du drar. Håll Ctrl för att dra fritt."><input type="checkbox" id="cGuides" checked> Smarta guider</label>
+          <hr>
+          <div class="item">Datafält visar <select id="fieldText"><option value="name">term</option><option value="prompt">ledtext</option><option value="table">tabell.term</option></select></div>
+          <button id="bSamples2">Exempeldata för förhandsvisning…</button>
+          <hr><button id="bKeys">Kortkommandon<span class="kb">?</span></button>
+        </div></div>
+      <span class="sep"></span>
+      <button class="ghost" id="zoomOut" title="Zooma ut"><span data-i="minus"></span></button>
+      <select id="zoom" title="Zoom">
+        <option value="0.75">75 %</option><option value="1">100 %</option><option value="1.25">125 %</option><option value="1.5" selected>150 %</option>
+        <option value="2">200 %</option><option value="2.5">250 %</option><option value="3">300 %</option><option value="4">400 %</option>
+      </select>
+      <button class="ghost" id="zoomIn" title="Zooma in"><span data-i="plus"></span></button>
+    </div>
+    <div id="empty">
+      <h2>Öppna en rtpl-mall</h2>
+      <p class="muted">Kopiera kolumnen <code>template</code> ur tabellen <code>rtpl</code> och klistra in här, eller dra in en <code>.rtpl</code>-fil.
+        Allt körs lokalt i webbläsaren. Inget skickas någonstans.</p>
+      <textarea id="pasteMain" placeholder="{26,0,0,…"></textarea>
+      <div style="display:flex;justify-content:flex-end;margin-top:8px"><button id="bLoadMain" class="primary">Öppna</button></div>
+      <div id="recent"></div>
+      <p class="muted" style="font-size:12px">Tryck <kbd>?</kbd> för alla kortkommandon.</p>
+    </div>
+    <div id="page" hidden></div>
+  </div></div>
+  <aside class="right"><div id="props" class="props"><p class="muted">Ingen mall öppnad.</p></div></aside>
+</main>
+<footer><span id="sbPos">–</span><span id="sbSel"></span><span id="projName"></span><span class="spacer"></span><span id="sbGrid"></span></footer>
+
+<div class="modal" id="mPaste"><div>
+  <h2 id="mPasteTitle">Klistra in mall</h2>
+  <div id="pasteNameRow" class="grid2" hidden><label for="pasteName">Namn (rtpl.name)</label><input type="text" id="pasteName" placeholder="t.ex. sidhuvud"></div>
+  <textarea id="pasteText"></textarea>
+  <div class="row"><span id="pasteErr" style="color:var(--danger);margin-right:auto"></span>
+    <button data-close>Avbryt</button><button id="bPasteOk" class="primary">Öppna</button></div>
+</div></div>
+
+<div class="modal" id="mSql"><div>
+  <h2>SQL för att spara mallen</h2>
+  <p class="muted" style="margin-top:0">Satsen körs i en transaktion och slutar med <code>ROLLBACK</code>. Kontrollera resultatet och byt till <code>COMMIT</code> själv.
+    Ta säkerhetskopia på den gamla mallen först (den skrivs ut av första SELECT:en).</p>
+  <div class="grid2">
+    <label>name</label><input type="text" id="sqlName">
+    <label>pgm</label><input type="text" id="sqlPgm">
+    <label>ForetagKod</label><input type="text" id="sqlFtg" placeholder="t.ex. 9999">
+    <label>sprakkod</label><input type="text" id="sqlSprak" placeholder="tomt = NULL">
+  </div>
+  <textarea id="sqlOut" readonly></textarea>
+  <div class="row"><button data-close>Stäng</button><button id="bSqlCopy" class="primary">Kopiera SQL</button></div>
+</div></div>
+
+<div class="modal" id="mProj"><div>
+  <h2>Projekt</h2>
+  <p class="muted" style="margin-top:0">Ett projekt är rapportmallen med sina överlagringar, ändringarna och SQL-uppgifterna. Det sparas bara i den här webbläsaren (localStorage),
+    aldrig i databasen. Arbetet sparas också automatiskt, så det finns kvar om du stänger fliken. Ångrahistoriken sparas inte.</p>
+  <div id="projSaveRow" class="row" style="justify-content:flex-start"><input type="text" id="projNameIn" placeholder="Orderbekräftelse" style="flex:1;padding:4px 6px">
+    <button id="bProjSave" class="primary">Spara projekt</button></div>
+  <div id="projList" style="margin-top:12px"></div>
+  <div class="row"><button data-close>Stäng</button></div>
+</div></div>
+
+<div class="modal" id="mSamples"><div>
+  <h2>Exempeldata för förhandsvisning</h2>
+  <p class="muted" style="margin-top:0">En rad per term: <code>term=värde</code> eller <code>tabell.term=värde</code>. Skilj värden per rad i skrollfönster med <code>|</code>.
+    Rader som börjar med <code>#</code> hoppas över. Termer utan värde får en gissning utifrån namn och längd. Sparas bara i den här webbläsaren.</p>
+  <textarea id="sampleText" placeholder="ftgnamn=Exempel AB&#10;oh.ordernr=12345&#10;artnr=1001|1002|1003"></textarea>
+  <div class="row"><button data-close>Avbryt</button><button id="bSamplesOk" class="primary">Spara och visa</button></div>
+</div></div>
+
+<div class="modal" id="mKeys"><div>
+  <h2>Kortkommandon</h2>
+  <div id="keysBody" class="keys"></div>
+  <div class="row"><button data-close>Stäng</button></div>
+</div></div>
+
+<div id="ctx" class="list"></div>
+<div id="toast"></div>
+<script type="module">
+// ===================== parser (genererad från src/cst.ts och src/model.ts) =====================
+/**
+ * Förlustfri syntaxträd-parser för Jeeves rtpl-mallar (kolumnen rtpl.template).
+ *
+ * Formatet är ett träd av `{ … }` med kommaseparerade positionsfält. Trädet
+ * behåller ALLT (radbrytningar, citattecken, tomma fält) så att
+ * `serialize(parse(s)) === s` för varje mall. Redigering ändrar bara de
+ * textdelar som berörs, så en sparad mall diffar minimalt mot originalet.
+ *
+ * Se docs/rtpl-format.md för vad positionerna betyder.
+ */
+
+                           
+               
+                                                                  
+              
+ 
+                            
+                
+ 
+                         
+             
+                                                                          
+               
+ 
+                           
+               
+                 
+ 
+                                                            
+
+                           
+                                                     
+                  
+     
+                                                                                
+                                                                             
+     
+                     
+                
+ 
+
+                               
+                                                                           
+                   
+ 
+
+/** Ett positionsfält: text eller (sällsynt) en nod mitt i fältlistan, t.ex. `{}`. */
+                       
+                   
+                    
+ 
+
+class RtplSyntaxError extends Error {
+           offset        ;
+  constructor(message        , offset        ) {
+    super(`${message} (offset ${offset})`);
+    this.offset = offset;
+  }
+}
+
+const isWs = (c        )          => c.charCodeAt(0) < 0x20;
+
+/** Parsar en hel mall. Toppnivån blir en nod utan klamrar. */
+function parse(src        , options               = {})           {
+  let i = 0;
+  let unclosed = false;
+
+  function parseParts(braced         )         {
+    const parts         = [];
+    let slotStart = 0; // index i parts där aktuellt fält börjar
+    let slotHasText = false;
+
+    const closeSlot = ()       => {
+      if (!slotHasText) parts.splice(slotStart, 0, { type: 'text', raw: '' });
+    };
+
+    while (i < src.length) {
+      const c = src[i];
+      if (c === '{') {
+        i++;
+        const node           = { braced: true, parts: parseParts(true) };
+        if (unclosed) { node.unclosed = true; unclosed = false; }
+        parts.push({ type: 'node', node });
+      } else if (c === '}') {
+        if (!braced) throw new RtplSyntaxError('Oväntad }', i);
+        i++;
+        closeSlot();
+        return parts;
+      } else if (c === ',') {
+        closeSlot();
+        i++;
+        parts.push({ type: 'comma' });
+        slotStart = parts.length;
+        slotHasText = false;
+      } else if (isWs(c)) {
+        const s = i;
+        while (i < src.length && isWs(src[i])) i++;
+        parts.push({ type: 'ws', text: src.slice(s, i) });
+      } else {
+        parts.push({ type: 'text', raw: readText() });
+        slotHasText = true;
+      }
+    }
+    if (braced) {
+      if (options.strict) throw new RtplSyntaxError('Saknar avslutande }', i);
+      unclosed = true;
+    }
+    closeSlot();
+    return parts;
+  }
+
+  /** Läser ett textfält. `"` i början startar citerad text där `""` är ett citattecken. */
+  function readText()         {
+    const s = i;
+    if (src[i] === '"') {
+      i++;
+      for (;;) {
+        if (i >= src.length) throw new RtplSyntaxError('Oavslutad citerad text', s);
+        if (src[i] === '"') {
+          if (src[i + 1] === '"') { i += 2; continue; }
+          i++;
+          break;
+        }
+        i++;
+      }
+    }
+    while (i < src.length && !isWs(src[i]) && src[i] !== ',' && src[i] !== '{' && src[i] !== '}') i++;
+    return src.slice(s, i);
+  }
+
+  return { braced: false, parts: parseParts(false) };
+}
+
+function serialize(node          )         {
+  let out = node.braced ? '{' : '';
+  for (const p of node.parts) {
+    switch (p.type) {
+      case 'text': out += p.raw; break;
+      case 'comma': out += ','; break;
+      case 'ws': out += p.text; break;
+      case 'node': out += serialize(p.node); break;
+    }
+  }
+  return node.braced && !node.unclosed ? out + '}' : out;
+}
+
+/** Delar nodens delar i fält (kommaseparerade). */
+function slots(node          )         {
+  const result         = [];
+  let cur       = { text: [], nodes: [] };
+  for (const p of node.parts) {
+    if (p.type === 'comma') { result.push(cur); cur = { text: [], nodes: [] }; }
+    else if (p.type === 'text') cur.text.push(p);
+    else if (p.type === 'node') cur.nodes.push(p);
+  }
+  result.push(cur);
+  return result;
+}
+
+/** Ett logiskt värde: text eller en nod som står mitt i fältlistan. */
+                                                                                        
+
+/**
+ * Nodens värden och barn.
+ * - Noder i det sista fältet är barn (fönster i en ram, fält i ett fönster …).
+ * - En nod ensam i ett fält före sista kommat är ett värde (t.ex. `{}` i mallhuvudet).
+ * - Ett tomt sista fält följt av barn (`…,0,\n{…}`) räknas inte som värde.
+ */
+function structure(node          )                                            {
+  const ss = slots(node);
+  const values          = [];
+  const children             = [];
+  ss.forEach((s, idx) => {
+    const last = idx === ss.length - 1;
+    const text = s.text.find((t) => t.raw !== '') ?? s.text[0];
+    if (last) {
+      children.push(...s.nodes.map((n) => n.node));
+      const empty = s.text.every((t) => t.raw === '');
+      if (!(empty && s.nodes.length > 0)) values.push({ kind: 'text', part: text });
+    } else if (s.nodes.length > 0 && s.text.every((t) => t.raw === '')) {
+      values.push({ kind: 'node', node: s.nodes[0].node });
+    } else {
+      values.push({ kind: 'text', part: text });
+    }
+  });
+  return { values, children };
+}
+
+/** Avkodar ett rått textfält: tar bort citattecken och `""` → `"`. */
+function decode(raw        )         {
+  if (raw.startsWith('"')) {
+    const end = raw.lastIndexOf('"');
+    if (end > 0) return raw.slice(1, end).replace(/""/g, '"') + raw.slice(end + 1);
+  }
+  return raw;
+}
+
+/** Kodar ett värde för mallen. Kastar fel för `{` och `}`, som Jeeves inte kan läsa. */
+function encode(value        )         {
+  if (/[{}]/.test(value)) throw new Error('Värdet får inte innehålla { eller } (Jeeves kan inte läsa det)');
+  if (/[\x00-\x1f]/.test(value)) throw new Error('Värdet får inte innehålla radbrytningar eller styrtecken');
+  if (value.includes(',') || value.startsWith('"')) return '"' + value.replace(/"/g, '""') + '"';
+  return value;
+}
+
+/** Noder som saknar avslutande `}` (mallen är trunkerad eller felsparad). */
+function unclosedNodes(node          )             {
+  const out             = node.unclosed ? [node] : [];
+  for (const p of node.parts) if (p.type === 'node') out.push(...unclosedNodes(p.node));
+  return out;
+}
+
+/**
+ * Typade vyer ovanpå det förlustfria trädet i cst.ts.
+ *
+ * Positionerna kommer från Jeeves egen läsare i plugin\TemplEdit\jvs01.dll
+ * (fältnamnen är de namn läsaren loggar). Vyerna läser och skriver direkt i
+ * trädet, så allt som inte ändras ligger kvar tecken för tecken.
+ */
+
+/** Gemensam bas: läs/skriv positionsfält via namn. */
+class NodeView {
+           node          ;
+                     keys                                  ;
+                     offset        ;
+
+  constructor(node          , keys                                  , offset = 0) {
+    this.node = node;
+    this.keys = keys;
+    this.offset = offset;
+  }
+
+  values()          {
+    return structure(this.node).values;
+  }
+
+  children()             {
+    return structure(this.node).children;
+  }
+
+  /** Antal värden i noden (används för att kontrollera formatet). */
+  get count()         {
+    return this.values().length;
+  }
+
+            index(key        )         {
+    const i = this.keys[key];
+    if (i === undefined) throw new Error(`Okänt fält: ${key}`);
+    return i + this.offset;
+  }
+
+  raw(i        )         {
+    const v = this.values()[i];
+    if (!v) throw new Error(`Position ${i} saknas (noden har ${this.count} värden)`);
+    if (v.kind !== 'text') throw new Error(`Position ${i} är en nod, inte text`);
+    return v.part.raw;
+  }
+
+  get(key        )         {
+    return decode(this.raw(this.index(key)));
+  }
+
+  int(key        )         {
+    const s = this.get(key).trim();
+    return s === '' ? 0 : parseInt(s, 10);
+  }
+
+  /** Y/N-flagga: första tecknet, versal-okänsligt (som Jeeves). */
+  bool(key        )          {
+    return this.get(key).trim().toUpperCase().startsWith('Y');
+  }
+
+  set(key        , value        )       {
+    const i = this.index(key);
+    const v = this.values()[i];
+    if (!v || v.kind !== 'text') throw new Error(`Kan inte sätta ${key}`);
+    const s = typeof value === 'boolean' ? (value ? 'Y' : 'N') : String(value);
+    v.part.raw = encode(s);
+  }
+
+  /** Alla namngivna fält som objekt (för egenskapspaneler och debug). */
+  toObject()                         {
+    const o                         = {};
+    for (const k of Object.keys(this.keys)) {
+      const i = this.keys[k] + this.offset;
+      if (i < this.count && this.values()[i].kind === 'text') o[k] = this.get(k);
+    }
+    return o;
+  }
+}
+
+// ---------------------------------------------------------------- typsnitt
+
+const FONT_KEYS = {
+  height: 0, width: 1, printerHeight: 2, escapement: 3, orientation: 4, weight: 5,
+  italic: 6, underline: 7, strikeOut: 8, charSet: 9, outPrecision: 10, clipPrecision: 11,
+  quality: 12, pitchAndFamily: 13, faceName: 14, color: 15,
+}         ;
+const FONT_LENGTH = 16;
+
+/** TFontInfo: Windows LOGFONT + skrivarhöjd och färg (16 värden). */
+class FontView extends NodeView {
+  constructor(node          , offset        ) {
+    super(node, FONT_KEYS, offset);
+  }
+  get faceName()         { return this.get('faceName'); }
+  /** Höjd i punkter (PrinterFontHeight är negativ punkthöjd). */
+  get sizePt()         { return Math.abs(this.int('printerHeight')); }
+  get bold()          { return this.int('weight') >= 700; }
+  get italic()          { return this.int('italic') !== 0; }
+  /** COLORREF 0x00BBGGRR som #rrggbb. */
+  get colorHex()         {
+    const c = this.int('color');
+    const r = c & 0xff, g = (c >> 8) & 0xff, b = (c >> 16) & 0xff;
+    return '#' + [r, g, b].map((x) => x.toString(16).padStart(2, '0')).join('');
+  }
+}
+
+// ---------------------------------------------------------------- fält
+
+const FieldType = { FixedText: 0, Data: 1, Bitmap: 2 }         ;
+const FrameType = { None: 0, Square: 1, RoundCorner: 2 }         ;
+
+const FIELD_HEAD = {
+  name: 0, table: 1, prompt: 2, x: 3, y: 4, length: 5,
+  leftJustification: 6, invisible: 7, isLinked: 8, useAsBmp: 9,
+}         ;
+function fieldKeys(version        )                         {
+  const extra = version >= 26 ? 2 : 0;
+  const k                         = { ...FIELD_HEAD };
+  if (extra) { k.fillChar = 10; k.fillRight = 11; }
+  const tail = ['suppressOnZero', 'clipText', 'fieldType', 'frameType', 'penSize', 'cornerDiameter', 'decimalControl'];
+  tail.forEach((name, n) => { k[name] = 10 + extra + n; });
+  return k;
+}
+const fieldLength = (version        )         => (version >= 26 ? 35 : 33);
+
+class FieldView extends NodeView {
+           version        ;
+  constructor(node          , version        ) {
+    super(node, fieldKeys(version));
+    this.version = version;
+  }
+  get fieldType()         { return this.int('fieldType'); }
+  get isFixedText()          { return this.fieldType === FieldType.FixedText; }
+  get isBitmap()          { return this.fieldType === FieldType.Bitmap; }
+  /** Fast text: höjden står på IsLinked-platsen. */
+  get textHeight()         { return this.isFixedText ? this.int('isLinked') : 0; }
+  /** Bitmapp (v ≥ 23) har skalningen på CornerDiameter-platsen. */
+  get bmpScale()         { return this.isBitmap && this.version >= 23 ? this.int('cornerDiameter') : 100; }
+  get font()           { return new FontView(this.node, this.keys.decimalControl + 1); }
+}
+
+// ---------------------------------------------------------------- fönster
+
+const WINDOW_KEYS = {
+  name: 0, prompt: 1, x: 2, y: 3, width: 4, height: 5,
+  frameType: 6, penSize: 7, cornerDiameter: 8,
+  // 9–24 typsnitt
+  scrollType: 25, spaceBeforeFirst: 26, spaceBeforeAllButFirst: 27, scaling: 28,
+  userPageBreak: 29, paintOff: 30, level: 31, newPage: 32, invisible: 33,
+}         ;
+const WINDOW_LENGTH = 34;
+const ScrollType = { Fixed: 0, Vertical: 1, HorizontalVertical: 2, HeaderSubtotal: 101, FooterSubtotal: 102 }         ;
+
+class WindowView extends NodeView {
+           version        ;
+  constructor(node          , version        ) {
+    super(node, WINDOW_KEYS);
+    this.version = version;
+  }
+  get font()           { return new FontView(this.node, 9); }
+  get fields()              { return this.children().map((n) => new FieldView(n, this.version)); }
+}
+
+// ---------------------------------------------------------------- ram
+
+const FRAME_KEYS = {
+  version: 0, name: 1, x: 2, y: 3, width: 4, height: 5,
+  frameType: 6, penSize: 7, cornerDiameter: 8, continuation: 9,
+}         ;
+const FRAME_LENGTH = 10;
+
+class FrameView extends NodeView {
+           version        ;
+  constructor(node          , version        ) {
+    super(node, FRAME_KEYS);
+    this.version = version;
+  }
+  get windows()               { return this.children().map((n) => new WindowView(n, this.version)); }
+}
+
+// ---------------------------------------------------------------- kopia
+
+class CopyView extends NodeView {
+           version        ;
+  constructor(node          , version        ) {
+    super(node, { name: 0 });
+    this.version = version;
+  }
+  get frames()              { return this.children().map((n) => new FrameView(n, this.version)); }
+}
+
+// ---------------------------------------------------------------- mallhuvud
+
+const HEADER_TAIL = [
+  'printerName', 'portName', 'orientation', 'paperTray', 'paperSize', 'paperLength',
+  'paperWidth', 'printQuality', 'printerColor', 'duplex', 'yResolution', 'printerTTOption',
+  'obsolete13', 'copyQuestion', 'showGrid', 'gridSize', 'obsolete17', 'sendDocMultiple', 'batchPrint',
+];
+/**
+ * Läsaren tar typsnittsblocket för v ≥ 25 och typsnittslistan `{…}` för v ≥ 24.
+ * Det finns dock v23-mallar som har `{}` på listans plats (sparade av en nyare
+ * mallhanterare utan att versionen höjts), så listan känns igen på formen.
+ */
+function headerKeys(version        , hasFontList         )                         {
+  const k                         = { version: 0 };
+  let i = 1;
+  if (version >= 25) { k.exportFont = i; i += FONT_LENGTH; }
+  if (hasFontList) { k.embeddedFonts = i; i += 1; }
+  HEADER_TAIL.forEach((name) => { k[name] = i++; });
+  return k;
+}
+const headerLength = (version        , hasFontList = version >= 24)         =>
+  1 + (version >= 25 ? FONT_LENGTH : 0) + (hasFontList ? 1 : 0) + HEADER_TAIL.length;
+
+function hasFontList(node          , version        )          {
+  const v = structure(node).values[version >= 25 ? 1 + FONT_LENGTH : 1];
+  return v !== undefined && v.kind === 'node';
+}
+
+class HeaderView extends NodeView {
+           version        ;
+           hasFontList         ;
+  constructor(node          , version        ) {
+    const list = hasFontList(node, version);
+    super(node, headerKeys(version, list));
+    this.version = version;
+    this.hasFontList = list;
+  }
+  /** Väntat antal värden för just denna nod. */
+  get expectedCount()         { return headerLength(this.version, this.hasFontList); }
+  get exportFont()                  {
+    return this.version >= 25 ? new FontView(this.node, this.keys.exportFont) : null;
+  }
+  /** Namnen i `{…}` för inbäddade PDF-typsnitt (v ≥ 24). */
+  get embeddedFonts()           {
+    if (!this.hasFontList) return [];
+    const v = this.values()[this.keys.embeddedFonts];
+    if (!v || v.kind !== 'node') return [];
+    return structure(v.node).values.flatMap((x) => (x.kind === 'text' && x.part.raw !== '' ? [decode(x.part.raw)] : []));
+  }
+  /** Pappersmått i 0,1 mm. */
+  get paperMm()                                    {
+    return { width: this.int('paperWidth') / 10, length: this.int('paperLength') / 10 };
+  }
+}
+
+// ---------------------------------------------------------------- mall
+
+                                                
+
+/**
+ * En hel mall.
+ * - `report`: `{ver,…huvud}` med barnen [överlagringslista, kopia, kopia …].
+ * - `overlay` (pgm = mall): ingen huvudnod, toppnivån ÄR en ram (`26,Frame,…`) med fönster.
+ */
+class RtplTemplate {
+           root          ;
+           kind              ;
+           version        ;
+
+  constructor(root          ) {
+    this.root = root;
+    const top = structure(root);
+    if (top.values.length === 0 && top.children.length === 1) {
+      this.kind = 'report';
+      const head = structure(top.children[0]).values[0];
+      this.version = head && head.kind === 'text' ? parseInt(decode(head.part.raw), 10) : NaN;
+    } else {
+      this.kind = 'overlay';
+      const v0 = top.values[0];
+      this.version = v0 && v0.kind === 'text' ? parseInt(decode(v0.part.raw), 10) : NaN;
+    }
+  }
+
+  static parse(src        )               {
+    return new RtplTemplate(parse(src));
+  }
+
+  serialize()         {
+    return serialize(this.root);
+  }
+
+  /** Avvikelser som Jeeves tål men som editorn bör visa. */
+  get warnings()           {
+    const w           = [];
+    const n = unclosedNodes(this.root).length;
+    if (n) w.push(`${n} nod(er) saknar avslutande } (mallen slutar för tidigt)`);
+    const h = this.header;
+    if (h && h.hasFontList && this.version < 24) w.push(`Typsnittslista {} i en v${this.version}-mall`);
+    return w;
+  }
+
+  get header()                    {
+    if (this.kind !== 'report') return null;
+    return new HeaderView(structure(this.root).children[0], this.version);
+  }
+
+          headerChildren()             {
+    return this.kind === 'report' ? structure(structure(this.root).children[0]).children : [];
+  }
+
+  /** Den första barnnoden utan egna barn är listan över överlagrade ramar. */
+          overlayNode()                  {
+    const first = this.headerChildren()[0];
+    return first && structure(first).children.length === 0 ? first : null;
+  }
+
+  /** Namn på överlagrade mallar (rtpl med pgm = mall). */
+  get overlays()           {
+    const n = this.overlayNode();
+    if (!n) return [];
+    return structure(n).values.flatMap((v) => (v.kind === 'text' && v.part.raw !== '' ? [decode(v.part.raw)] : []));
+  }
+
+  get copies()             {
+    const ov = this.overlayNode();
+    return this.headerChildren().filter((n) => n !== ov).map((n) => new CopyView(n, this.version));
+  }
+
+  /** För en överlagrad mall: dess enda ram. */
+  get overlayFrame()                   {
+    return this.kind === 'overlay' ? new FrameView(this.root, this.version) : null;
+  }
+
+  /** Alla ramar, oavsett mallsort. */
+  get frames()              {
+    const f = this.overlayFrame;
+    return f ? [f] : this.copies.flatMap((c) => c.frames);
+  }
+}
+
+// ===================== editor (web/app.js) =====================
+// rtpl-editor – webbgränssnitt. Bakas in i rtpl-editor.html av web/build.mjs.
+// Använder parsern (parse, serialize, structure, RtplTemplate …) som ligger före i samma <script>.
+
+const $ = (s) => document.querySelector(s);
+const PT_PER_MM = 72 / 25.4;
+
+// Ikoner som inbäddad SVG (filen ska fungera utan nätverk). Ritade i Tabler-stil, 24×24.
+const ICONS = {
+  file: '<path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2z"/>',
+  paste: '<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/>',
+  layers: '<path d="M12 4 4 8l8 4 8-4-8-4"/><path d="m4 12 8 4 8-4"/><path d="m4 16 8 4 8-4"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  folder: '<path d="M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2"/>',
+  save: '<path d="M6 4h10l4 4v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2"/><circle cx="12" cy="14" r="2"/><path d="M14 4v4H8V4"/>',
+  db: '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+  download: '<path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/><path d="m7 11 5 5 5-5"/><path d="M12 4v12"/>',
+  search: '<circle cx="10" cy="10" r="7"/><path d="m21 21-6-6"/>',
+  frame: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9h16"/>',
+  window: '<rect x="4" y="6" width="16" height="12" rx="1.5"/>',
+  scroll: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/>',
+  field: '<rect x="3" y="8" width="18" height="8" rx="1.5"/><path d="M7 12h6"/>',
+  text: '<path d="M6 5h12M12 5v14"/>',
+  photo: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="m21 15-5-5-8 8"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-1"/>',
+  redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h1"/>',
+  'al-left': '<path d="M4 4v16"/><rect x="8" y="6" width="12" height="4" rx="1"/><rect x="8" y="14" width="7" height="4" rx="1"/>',
+  'al-hc': '<path d="M12 3v18"/><rect x="5" y="6" width="14" height="4" rx="1"/><rect x="8" y="14" width="8" height="4" rx="1"/>',
+  'al-right': '<path d="M20 4v16"/><rect x="4" y="6" width="12" height="4" rx="1"/><rect x="9" y="14" width="7" height="4" rx="1"/>',
+  'al-top': '<path d="M4 4h16"/><rect x="6" y="8" width="4" height="12" rx="1"/><rect x="14" y="8" width="4" height="7" rx="1"/>',
+  'al-vc': '<path d="M3 12h18"/><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="8" width="4" height="8" rx="1"/>',
+  'al-bottom': '<path d="M4 20h16"/><rect x="6" y="4" width="4" height="12" rx="1"/><rect x="14" y="9" width="4" height="7" rx="1"/>',
+  'dist-h': '<path d="M4 4v16M20 4v16"/><rect x="9" y="7" width="6" height="10" rx="1"/>',
+  'dist-v': '<path d="M4 4h16M4 20h16"/><rect x="7" y="9" width="10" height="6" rx="1"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>',
+  eye: '<circle cx="12" cy="12" r="2"/><path d="M22 12c-2.7 4.7-6 7-10 7s-7.3-2.3-10-7c2.7-4.7 6-7 10-7s7.3 2.3 10 7"/>',
+  minus: '<path d="M5 12h14"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  bold: '<path d="M7 5h6a3.5 3.5 0 0 1 0 7H7zM13 12h1a3.5 3.5 0 0 1 0 7H7v-7"/>',
+  italic: '<path d="M11 5h6M7 19h6M14 5l-4 14"/>',
+  underline: '<path d="M7 5v5a5 5 0 0 0 10 0V5M5 19h14"/>',
+  'a-left': '<path d="M4 6h16M4 12h10M4 18h14"/>',
+  'a-right': '<path d="M4 6h16M10 12h10M6 18h14"/>',
+  focus: '<path d="M4 8V6a2 2 0 0 1 2-2h2M4 16v2a2 2 0 0 0 2 2h2M16 4h2a2 2 0 0 1 2 2v2M16 20h2a2 2 0 0 0 2-2v-2"/>',
+};
+const icon = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] ?? ''}</svg>`;
+document.querySelectorAll('[data-i]').forEach((el) => { el.outerHTML = icon(el.dataset.i); });
+function itemIcon(it) {
+  const v = it.view;
+  if (it.kind === 'frame') return icon('frame');
+  if (it.kind === 'window') return icon([1, 2].includes(v.int('scrollType')) ? 'scroll' : 'window');
+  return icon(v.isFixedText ? 'text' : v.isBitmap ? 'photo' : 'field');
+}
+
+const state = {
+  tpl: null,           // RtplTemplate
+  original: '',        // texten som öppnades
+  copy: 0,             // vald kopia
+  items: [],           // indexerade ramar/fönster/fält i vald kopia
+  byId: new Map(),
+  parent: new Map(),   // RtplNode -> förälder (RtplNode)
+  sel: null,           // id för markerat objekt
+  undo: [], redo: [],
+  focus: null,        // id för ramen i fokusläge, annars null
+  extra: [],          // fler markerade objekt utöver sel (sel är det först markerade)
+  fileName: '', name: '', sql: null,
+  docs: [],            // öppna mallar: rapportmallen och dess överlagrade mallar (pgm = mall)
+  active: -1,          // index i docs för mallen som redigeras
+  zoom: 1.5,
+};
+
+// ------------------------------------------------------------------ flera mallar
+
+// Fälten ovan som hör till en enskild mall. De flyttas mellan state och docs vid byte.
+const DOC_KEYS = ['tpl', 'original', 'undo', 'redo', 'copy', 'sel', 'extra', 'focus', 'fileName', 'name', 'sql'];
+function stash() {
+  if (state.active >= 0) for (const k of DOC_KEYS) state.docs[state.active][k] = state[k];
+}
+function activate(i) {
+  stash();
+  state.active = i;
+  for (const k of DOC_KEYS) state[k] = state.docs[i][k];
+  rebuild();
+}
+function isDirty(i) {
+  const d = i === state.active ? state : state.docs[i];
+  return !!d.tpl && d.tpl.serialize() !== d.original;
+}
+const anyDirty = () => state.docs.some((_, i) => isDirty(i));
+function docLabel(d) {
+  return d.tpl.kind === 'report' ? `Rapport${d.name ? ': ' + d.name : ''}` : `Överlagring: ${d.name || '(namnlös)'}`;
+}
+function reportDoc() {
+  const i = state.docs.findIndex((d, j) => (j === state.active ? state.tpl : d.tpl).kind === 'report');
+  return i < 0 ? null : (i === state.active ? state : state.docs[i]);
+}
+function parseTemplate(text) {
+  const tpl = RtplTemplate.parse(text);
+  if (!Number.isFinite(tpl.version)) throw new Error('Hittar ingen mallversion. Är det en rtpl-mall?');
+  if (tpl.kind === 'report' && !tpl.header) throw new Error('Saknar mallhuvud');
+  return tpl;
+}
+function newDoc(text, tpl, { name = '', fileName = '' } = {}) {
+  return { tpl, original: text, undo: [], redo: [], copy: 0, sel: null, extra: [], focus: null, fileName, name, sql: null };
+}
+/** Nästa överlagring som rapportmallen pekar på men som inte är öppnad. */
+function suggestOverlayName() {
+  const r = reportDoc();
+  if (!r) return '';
+  const open = new Set(state.docs.map((d, i) => (i === state.active ? state.name : d.name)));
+  return r.tpl.overlays.find((n) => !open.has(n)) ?? '';
+}
+
+// ------------------------------------------------------------------ hjälp
+
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 1800);
+}
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+function fontCss(font) {
+  if (!font) return { size: 10, css: '10px Arial', face: 'Arial', bold: false, italic: false, underline: false, color: '#000000' };
+  const ph = Math.abs(font.int('printerHeight'));
+  const size = ph || Math.abs(font.int('height')) * 0.75 || 10;
+  return {
+    size, face: font.faceName || 'Arial', bold: font.bold, italic: font.italic,
+    underline: font.int('underline') !== 0, color: font.colorHex,
+  };
+}
+
+const measureCtx = document.createElement('canvas').getContext('2d');
+/** Genomsnittlig teckenbredd i pt (Windows tmAveCharWidth ≈ bredden av 'x'). */
+function avgCharWidth(f) {
+  measureCtx.font = `${f.italic ? 'italic ' : ''}${f.bold ? '700 ' : '400 '}100px "${f.face}"`;
+  return (measureCtx.measureText('x').width / 100) * f.size;
+}
+
+// ------------------------------------------------------------------ öppna / indexera
+
+/** Läser in text i mallen som redigeras (används av ångra/gör om och strukturändringar). */
+function load(text) {
+  state.tpl = parseTemplate(text);
+  rebuild();
+}
+
+function rebuild() {
+  const { tpl } = state;
+  state.items = []; state.byId = new Map(); state.parent = new Map();
+  (function walk(node) {
+    for (const p of node.parts) if (p.type === 'node') { state.parent.set(p.node, node); walk(p.node); }
+  })(tpl.root);
+
+  const copies = tpl.kind === 'report' ? tpl.copies : [];
+  if (state.copy >= copies.length) state.copy = 0;
+  const frames = tpl.kind === 'overlay' ? [tpl.overlayFrame] : (copies[state.copy]?.frames ?? []);
+  const add = (kind, view, path, parent) => {
+    const it = { id: kind + ':' + path.join('.'), kind, view, node: view.node, path, parent, children: [] };
+    state.items.push(it); state.byId.set(it.id, it);
+    if (parent) parent.children.push(it);
+    return it;
+  };
+  frames.forEach((fr, fi) => {
+    const f = add('frame', fr, [fi], null);
+    fr.windows.forEach((w, wi) => {
+      const wi_ = add('window', w, [fi, wi], f);
+      w.fields.forEach((fl, li) => add('field', fl, [fi, wi, li], wi_));
+    });
+  });
+  if (state.focus && !state.byId.has(state.focus)) state.focus = null;
+  state.extra = state.extra.filter((id) => state.byId.has(id) && id !== state.sel);
+  if (state.sel && !state.byId.has(state.sel)) state.sel = state.extra.shift() ?? null;
+  renderAll();
+}
+
+// ------------------------------------------------------------------ ändringar (med ångra)
+
+function snapshot() {
+  state.undo.push(state.tpl.serialize());
+  if (state.undo.length > 200) state.undo.shift();
+  state.redo = [];
+}
+function change(fn, { structural = false } = {}) {
+  snapshot();
+  try { fn(); } catch (e) { state.undo.pop(); toast(e.message); return; }
+  if (structural) load(state.tpl.serialize());
+  else renderAll();
+}
+function undo() {
+  if (!state.undo.length) return;
+  state.redo.push(state.tpl.serialize());
+  load(state.undo.pop());
+}
+function redo() {
+  if (!state.redo.length) return;
+  state.undo.push(state.tpl.serialize());
+  load(state.redo.pop());
+}
+
+/** Alla objekt under (och inklusive) it – flyttas tillsammans eftersom koordinaterna är absoluta på sidan. */
+// ------------------------------------------------------------------ markering
+
+const isSelected = (id) => id === state.sel || state.extra.includes(id);
+function selection() {
+  return (state.sel ? [state.sel, ...state.extra] : []).map((id) => state.byId.get(id)).filter(Boolean);
+}
+/** Markerade objekt utom de som ligger i ett annat markerat objekt (de följer ändå med sin förälder). */
+function topSelection() {
+  const set = new Set(selection());
+  return [...set].filter((it) => { for (let p = it.parent; p; p = p.parent) if (set.has(p)) return false; return true; });
+}
+
+// ------------------------------------------------------------------ fokusläge (en ram i taget)
+
+function frameOf(it) { while (it && it.parent) it = it.parent; return it; }
+const focusFrame = () => (state.focus ? state.byId.get(state.focus) : null);
+/** Hör objektet till ramen i fokus? Utan fokusläge hör allt till. */
+const inFocus = (it) => !state.focus || frameOf(it)?.id === state.focus;
+let zoomBeforeFocus = null;
+
+function enterFocus(id) {
+  const fr = frameOf(state.byId.get(id));
+  if (!fr) return;
+  state.focus = fr.id;
+  if (!selection().every(inFocus)) { state.sel = null; state.extra = []; }
+  // Zooma så att ramen fyller ytans bredd.
+  const g = geom(fr), wrap = $('#canvasWrap');
+  if (zoomBeforeFocus === null) zoomBeforeFocus = state.zoom;
+  setZoom(Math.max(0.5, Math.min(4, Math.floor(((wrap.clientWidth - 80) / Math.max(g.w, 1)) * 4) / 4)));
+  renderAll();
+  requestAnimationFrame(() => document.querySelector(`#page [data-id="${CSS.escape(fr.id)}"]`)?.scrollIntoView({ block: 'start', inline: 'start' }));
+}
+function exitFocus() {
+  const id = state.focus;
+  state.focus = null;
+  if (zoomBeforeFocus !== null) { setZoom(zoomBeforeFocus); zoomBeforeFocus = null; }
+  renderAll();
+  if (id) requestAnimationFrame(() => document.querySelector(`#page [data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center', inline: 'center' }));
+}
+function setZoom(z) {
+  z = Math.round(Math.max(0.25, Math.min(8, z)) * 100) / 100;
+  state.zoom = z;
+  const sel = $('#zoom');
+  let opt = [...sel.options].find((o) => !o.dataset.fit && +o.value === z);
+  if (!opt) {
+    opt = [...sel.options].find((o) => o.dataset.fit);
+    if (!opt) { opt = new Option('', ''); opt.dataset.fit = '1'; sel.add(opt); }
+    opt.value = String(z); opt.text = `${Math.round(z * 100)} %`;
+  }
+  sel.value = opt.value;
+}
+/** Origo för relativa koordinater i egenskapspanelen: ramens hörn i fokusläge, annars sidan. */
+let relOrigin = null;
+
+function subtree(it) { return [it, ...it.children.flatMap(subtree)]; }
+
+function moveBy(it, dx, dy) {
+  for (const s of subtree(it)) {
+    s.view.set('x', s.view.int('x') + dx);
+    s.view.set('y', s.view.int('y') + dy);
+  }
+}
+
+/** Sätter bredd/höjd i pt. Ett datafält har längd i tecken, så bredden räknas om och höjden följer typsnittet. */
+function setSize(it, w, h) {
+  const v = it.view;
+  w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
+  if (it.kind !== 'field') { v.set('width', w); v.set('height', h); return; }
+  if (v.isFixedText) { v.set('length', w); v.set('isLinked', h); return; }
+  if (v.isBitmap) { v.set('length', w); return; }
+  v.set('length', Math.max(1, Math.round(w / avgCharWidth(fontCss(v.font)))));
+}
+
+function removeNode(node) {
+  const parent = state.parent.get(node);
+  const i = parent.parts.findIndex((p) => p.type === 'node' && p.node === node);
+  if (i < 0) return;
+  const next = parent.parts[i + 1], prev = parent.parts[i - 1];
+  const n = next && next.type === 'ws' && (!prev || prev.type === 'ws') ? 2 : 1;
+  parent.parts.splice(i, n);
+}
+
+function duplicateNode(node) {
+  const parent = state.parent.get(node);
+  const i = parent.parts.findIndex((p) => p.type === 'node' && p.node === node);
+  const copy = structure(parse('{' + serialize(node).slice(1))).children[0] ?? structure(parse(serialize(node))).children[0];
+  const prev = parent.parts[i - 1];
+  const ins = [{ type: 'node', node: copy }];
+  if (prev && prev.type === 'ws') ins.unshift({ type: 'ws', text: prev.text });
+  parent.parts.splice(i + 1, 0, ...ins);
+  return copy;
+}
+
+// ------------------------------------------------------------------ rendering
+
+function pageSize() {
+  // En överlagrad mall har inget eget mallhuvud: använd rapportmallens papper om den är öppen.
+  const h = state.tpl.header ?? reportDoc()?.tpl.header;
+  if (!h) return { w: 595, h: 842 };
+  let w = h.int('paperWidth') / 10 * PT_PER_MM, l = h.int('paperLength') / 10 * PT_PER_MM;
+  if (!w || !l) { w = 595; l = 842; }
+  if (h.int('orientation') === 2 && l > w) [w, l] = [l, w];
+  return { w: Math.round(w), h: Math.round(l) };
+}
+
+// ------------------------------------------------------------------ förhandsvisning
+
+const SAMPLE_KEY = 'rtpl-editor-exempeldata';
+let sampleMap = parseSamples(localStorage.getItem(SAMPLE_KEY) || '');
+/** Rader "term=värde" eller "tabell.term=värde". Värden per rad i skrollfönster skiljs med |. */
+function parseSamples(text) {
+  const m = new Map();
+  for (const line of text.split('\n')) {
+    const i = line.indexOf('=');
+    if (i > 0 && !line.trimStart().startsWith('#')) m.set(line.slice(0, i).trim().toLowerCase(), line.slice(i + 1).split('|'));
+  }
+  return m;
+}
+const preview = () => $('#cPreview').checked;
+
+/** Exempelvärde för ett datafält: egna värden först, annars en gissning utifrån termen och fältets längd. */
+function sampleValue(v, row) {
+  const name = (v.get('name') || '').toLowerCase(), table = (v.get('table') || '').toLowerCase();
+  const own = sampleMap.get(`${table}.${name}`) ?? sampleMap.get(name);
+  if (own) return own[row % own.length];
+  const len = Math.max(1, v.int('length'));
+  const fit = (t) => t.length > len ? t.slice(0, len) : t;
+  const n = row + 1;
+  if (/dat|dt$|datum/.test(name)) return fit(`2026-12-${String(10 + n).padStart(2, '0')}`);
+  if (!v.bool('leftJustification')) {
+    // Högerjusterat fält = belopp eller antal.
+    if (/ant|qty|kvant|st$/.test(name)) return fit(String(n * 4));
+    const val = (1234.5 * n).toLocaleString('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return fit(val);
+  }
+  if (/postnr|zip/.test(name)) return fit('931 30');
+  if (/ort$|city/.test(name)) return fit('Skellefteå');
+  if (/adr|gata/.test(name)) return fit('Storgatan 1');
+  if (/namn|name/.test(name)) return fit(n === 1 ? 'Exempelbolaget AB' : `Exempel ${n} AB`);
+  if (/nr$|nr\b|no$|kod/.test(name)) return fit(String(100230 + n));
+  if (/text|ben|beskr|desc/.test(name)) return fit(`Exempeltext rad ${n}`);
+  return fit('Abcdefghijklmnopqrstuvwxyz'.slice(0, Math.min(len, 12)));
+}
+
+function fieldText(v, row = 0) {
+  if (v.isFixedText) return v.get('prompt');
+  if (v.isBitmap) return '🖼 ' + v.get('prompt');
+  if (preview()) {
+    const val = sampleValue(v, row);
+    return v.bool('suppressOnZero') && /^[0,.\s]*$/.test(val) ? '' : val;
+  }
+  const mode = $('#fieldText').value;
+  const name = v.get('name') || v.get('prompt');
+  if (mode === 'prompt') return v.get('prompt') || name;
+  if (mode === 'table') return `${v.get('table')}.${name}`;
+  return name;
+}
+
+function geom(it) {
+  const v = it.view;
+  if (it.kind !== 'field') return { x: v.int('x'), y: v.int('y'), w: v.int('width'), h: v.int('height') };
+  const f = fontCss(v.font);
+  const x = v.int('x'), y = v.int('y');
+  if (v.isFixedText) return { x, y, w: v.int('length'), h: v.textHeight || Math.round(f.size * 1.2) };
+  if (v.isBitmap) return { x, y, w: Math.max(20, v.int('length')), h: Math.max(20, v.int('length')) };
+  return { x, y, w: Math.max(4, Math.round(v.int('length') * avgCharWidth(f))), h: Math.round(f.size * 1.2) };
+}
+
+function borderCss(v, z) {
+  const t = v.int('frameType');
+  if (!t) return '';
+  const pen = Math.max(1, v.int('penSize') * z * 0.75);
+  const r = t === 2 ? v.int('cornerDiameter') * z / 2 : 0;
+  return `border:${pen}px solid #000;border-radius:${r}px;`;
+}
+
+function renderItem(it, parentGeom, z, overlay = false, row = 0) {
+  const g = geom(it), v = it.view;
+  const el = document.createElement('div');
+  el.className = `it ${it.kind}`;
+  if (!overlay) el.dataset.id = it.id; else el.classList.add('overlay');
+  const px = parentGeom ? parentGeom.x : 0, py = parentGeom ? parentGeom.y : 0;
+  let style = `left:${(g.x - px) * z}px;top:${(g.y - py) * z}px;width:${g.w * z}px;height:${g.h * z}px;`;
+  const inv = (it.kind === 'field' || it.kind === 'window') && v.bool('invisible');
+  if (inv) el.classList.add('inv');
+  if (it.kind === 'field') {
+    const f = fontCss(v.font);
+    el.classList.add(v.isFixedText ? 'fixed' : v.isBitmap ? 'bmp' : 'data');
+    style += `font:${f.italic ? 'italic ' : ''}${f.bold ? 700 : 400} ${f.size * z}px "${f.face}";color:${v.isFixedText || preview() ? f.color : ''};`;
+    style += `text-align:${v.bool('leftJustification') || v.isFixedText ? 'left' : 'right'};`;
+    if (f.underline) style += 'text-decoration:underline;';
+    style += borderCss(v, z);
+    el.textContent = fieldText(v, row);
+    if (preview() && v.bool('clipText')) el.style.overflow = 'hidden';
+    el.title = `${v.get('table')}.${v.get('name')} – ${v.get('prompt')}`;
+  } else {
+    style += borderCss(v, z);
+    const lbl = document.createElement('span');
+    lbl.className = 'lbl';
+    lbl.textContent = it.kind === 'frame' ? v.get('name') : `${v.get('name')}${v.int('scrollType') === 1 ? ' ↕' : v.int('scrollType') === 2 ? ' ⤡' : ''}`;
+    el.appendChild(lbl);
+  }
+  el.setAttribute('style', style);
+  if (!overlay && isSelected(it.id)) {
+    el.classList.add('sel');
+    if (state.extra.length) el.classList.add(it.id === state.sel ? 'primary' : 'multi');
+    if (!state.extra.length && (it.kind !== 'field' || v.isFixedText)) {
+      const h = document.createElement('div'); h.className = 'handle'; h.dataset.handle = it.id; el.appendChild(h);
+    }
+  }
+  for (const c of it.children) el.appendChild(renderItem(c, g, z, overlay, row));
+  return el;
+}
+
+function renderPage() {
+  const page = $('#page');
+  if (!state.tpl) { page.hidden = true; $('#empty').hidden = false; return; }
+  $('#empty').hidden = true; page.hidden = false;
+  const z = state.zoom, ps = pageSize();
+  page.style.width = ps.w * z + 'px'; page.style.height = ps.h * z + 'px';
+  const grid = (state.tpl.header ?? reportDoc()?.tpl.header)?.int('gridSize') || 14;
+  page.style.backgroundSize = `${grid * z}px ${grid * z}px`;
+  page.classList.toggle('grid', $('#cGrid').checked);
+  page.classList.toggle('labels', $('#cLabels').checked);
+  page.classList.toggle('hideInv', !$('#cInv').checked);
+  page.replaceChildren();
+  // Övriga öppna mallar ritas i grått bakom: överlagringarna bakom rapporten och tvärtom.
+  if ($('#cBg').checked) {
+    state.docs.forEach((d, i) => {
+      if (i === state.active) return;
+      const frames = d.tpl.kind === 'overlay' ? [d.tpl.overlayFrame] : (d.tpl.copies[d.copy]?.frames ?? []);
+      for (const fr of frames) if (fr) page.appendChild(renderItem(indexOverlay(fr), null, z, true));
+    });
+  }
+  for (const it of state.items.filter((i) => i.kind === 'frame')) {
+    const el = renderItem(it, null, z);
+    if (state.focus) el.classList.add(it.id === state.focus ? 'focus' : 'dim');
+    page.appendChild(el);
+  }
+  page.classList.toggle('preview', preview());
+  if (preview()) renderFlow(page, z);
+  requestAnimationFrame(() => drawRulers());
+}
+
+/**
+ * Förhandsvisning av skrollfönster. I designvyn ligger en rams skrollfönster ofta ovanpå varandra; vid utskrift
+ * skrivs de efter varandra för varje rad. Här flödar de i mallens ordning, rad för rad, tills ramen är full.
+ * Fönster för sidbrytning (namn med "pagebreak") och delsummor (skrolltyp 101/102) hoppas över.
+ */
+function renderFlow(page, z) {
+  const rows = Math.max(1, +$('#previewRows').value || 1);
+  for (const fr of state.items.filter((i) => i.kind === 'frame')) {
+    const flow = fr.children.filter((w) => [1, 2].includes(w.view.int('scrollType')) && !w.view.bool('invisible') && !/pagebreak/i.test(w.view.get('name')));
+    if (!flow.length) continue;
+    const fg = geom(fr);
+    for (const w of flow) {
+      const el = page.querySelector(`[data-id="${CSS.escape(w.id)}"]`);
+      if (el) el.style.visibility = 'hidden';
+    }
+    let y = Math.min(...flow.map((w) => geom(w).y));
+    let first = true;
+    outer: for (let k = 0; k < rows; k++) {
+      for (const w of flow) {
+        const g = geom(w);
+        y += first ? w.view.int('spaceBeforeFirst') : w.view.int('spaceBeforeAllButFirst');
+        if (y + g.h > fg.y + fg.h + 0.5) break outer;
+        const el = renderItem(w, null, z, true, k);
+        el.classList.replace('overlay', 'ghost');
+        el.style.transform = `translateY(${(y - g.y) * z}px)`;
+        page.appendChild(el);
+        y += g.h; first = false;
+      }
+    }
+  }
+}
+
+function indexOverlay(fr) {
+  const f = { kind: 'frame', view: fr, children: [] };
+  f.children = fr.windows.map((w) => ({ kind: 'window', view: w, children: w.fields.map((fl) => ({ kind: 'field', view: fl, children: [] })) }));
+  return f;
+}
+
+function renderTree() {
+  const q = $('#search').value.trim().toLowerCase();
+  const tree = $('#tree');
+  if (!state.tpl) { tree.replaceChildren(); return; }
+  const rows = [];
+  const fr = focusFrame();
+  $('#crumb').hidden = !fr;
+  if (fr) $('#crumbName').textContent = fr.view.get('name');
+  for (const it of state.items) {
+    if (!inFocus(it)) continue;
+    const v = it.view;
+    let label, tag = '';
+    if (it.kind === 'frame') label = v.get('name');
+    else if (it.kind === 'window') { label = v.get('name'); tag = v.get('prompt'); }
+    else if (v.isFixedText) { label = '“' + v.get('prompt') + '”'; }
+    else { label = v.get('name') || '(namnlöst)'; tag = v.get('table'); }
+    const hay = `${label} ${tag} ${it.kind === 'field' ? v.get('prompt') : ''}`.toLowerCase();
+    if (q && !hay.includes(q)) continue;
+    const inv = it.kind !== 'frame' && v.bool('invisible');
+    rows.push(`<div data-id="${esc(it.id)}" class="k-${it.kind}${isSelected(it.id) ? ' sel' : ''}${inv ? ' inv' : ''}">${itemIcon(it)}<span>${esc(label)}</span> <span class="tag">${esc(tag)}</span></div>`);
+  }
+  tree.innerHTML = rows.join('');
+}
+
+function renderInfo() {
+  const { tpl } = state;
+  if (!tpl) { $('#info').textContent = '–'; return; }
+  const ps = pageSize();
+  const nF = state.items.filter((i) => i.kind === 'field').length;
+  const nW = state.items.filter((i) => i.kind === 'window').length;
+  const lines = [
+    `${tpl.kind === 'report' ? 'Rapportmall' : 'Överlagrad mall (pgm = mall)'}, version ${tpl.version}`,
+    `Sida ${ps.w}×${ps.h} pt`,
+    `${state.items.filter((i) => i.kind === 'frame').length} ramar, ${nW} fönster, ${nF} fält`,
+  ];
+  if (tpl.kind === 'report') {
+    lines.push('Skrivare: ' + (tpl.header.get('printerName') || '(standard)'));
+    const open = new Set(state.docs.filter((d) => d.tpl.kind === 'overlay').map((d) => d.name));
+    lines.push('Överlagringar: ' + (tpl.overlays.map((n) => n + (open.has(n) ? ' ✓' : '')).join(', ') || 'inga'));
+  } else {
+    lines.push('Namn: ' + (state.name || '(okänt, ange i SQL…)'));
+    const r = reportDoc();
+    if (r && state.name && !r.tpl.overlays.includes(state.name)) lines.push(`Rapportmallen pekar inte på “${state.name}”`);
+  }
+  $('#info').innerHTML = lines.map(esc).join('<br>');
+
+  const sc = $('#selCopy');
+  if (tpl.kind === 'report') {
+    sc.hidden = false;
+    sc.innerHTML = tpl.copies.map((c, i) => `<option value="${i}"${i === state.copy ? ' selected' : ''}>${esc(c.get('name'))}</option>`).join('');
+  } else sc.hidden = true;
+}
+
+function renderWarnings() {
+  const { tpl } = state;
+  if (!tpl) { $('#warnings').textContent = '–'; return; }
+  const w = [...tpl.warnings];
+  const ps = pageSize();
+  for (const fr of state.items.filter((i) => i.kind === 'frame')) {
+    const seen = new Set();
+    for (const win of fr.children) {
+      const n = win.view.get('name');
+      if (seen.has(n)) w.push(`Fönstret ${n} finns två gånger i ${fr.view.get('name')}. Jeeves kastar det andra.`);
+      seen.add(n);
+      const fs = new Set();
+      for (const f of win.children) {
+        const key = f.view.get('table') + '.' + f.view.get('name');
+        if (f.view.get('name') && fs.has(key)) w.push(`Fältet ${key} finns två gånger i ${n}. Jeeves kastar det andra.`);
+        fs.add(key);
+      }
+    }
+  }
+  for (const it of state.items) {
+    if (it.kind !== 'frame' && it.view.bool('invisible')) continue; // Jeeves parkerar ofta osynliga objekt utanför sidan
+    const g = geom(it);
+    if (g.x < 0 || g.y < 0 || g.x + g.w > ps.w + 1 || g.y + g.h > ps.h + 1) w.push(`${it.kind === 'field' ? 'Fältet' : it.kind === 'window' ? 'Fönstret' : 'Ramen'} ${it.view.get('name') || it.view.get('prompt')} går utanför sidan`);
+  }
+  const fr = focusFrame();
+  if (fr) {
+    const inside = (a, b) => a.x >= b.x - 0.5 && a.y >= b.y - 0.5 && a.x + a.w <= b.x + b.w + 0.5 && a.y + a.h <= b.y + b.h + 0.5;
+    for (const it of subtree(fr).slice(1)) {
+      if (it.view.bool('invisible')) continue;
+      if (!inside(geom(it), geom(it.parent))) w.unshift(`${it.kind === 'field' ? 'Fältet' : 'Fönstret'} ${itemLabel(it)} sticker ut ur ${it.parent.kind === 'frame' ? 'ramen' : 'fönstret ' + it.parent.view.get('name')}`);
+    }
+  }
+  $('#warnCount').textContent = w.length ? String(w.length) : '';
+  $('#warnings').innerHTML = w.length ? w.slice(0, 50).map((x) => `<div>• ${esc(x)}</div>`).join('') : '<span class="muted">Inga</span>';
+}
+
+// ------------------------------------------------------------------ projekt i webbläsaren (localStorage)
+
+const AUTO_KEY = 'rtpl-editor-senaste';
+const PROJ_PREFIX = 'rtpl-editor-projekt:';
+state.project = '';   // namnet på det sparade projektet som är öppet, annars tomt
+
+/** Arbetsytan som JSON: varje mall med originaltext (som i databasen) och nuvarande text. */
+function workspace() {
+  stash();
+  return {
+    saved: new Date().toISOString(), project: state.project, active: state.active,
+    docs: state.docs.map((d) => ({ name: d.name, fileName: d.fileName, sql: d.sql, copy: d.copy, original: d.original, current: d.tpl.serialize() })),
+  };
+}
+/** Finns ändringar som varken ligger i databasen eller i det öppna projektet? */
+function unsavedWork() {
+  if (!anyDirty()) return false;
+  if (!state.project) return true;
+  const p = readJson(PROJ_PREFIX + state.project);
+  const now = workspace().docs.map((d) => d.current).join('\u0000');
+  return !p || p.docs.map((d) => d.current).join('\u0000') !== now;
+}
+function restoreWorkspace(w) {
+  if (unsavedWork() && !confirm('Det finns ändringar som inte är sparade i databasen eller i ett projekt. Öppna ändå?')) return false;
+  try {
+    state.docs = w.docs.map((o) => ({ ...newDoc(o.original, parseTemplate(o.current), { name: o.name, fileName: o.fileName }), sql: o.sql ?? null, copy: o.copy ?? 0 }));
+  } catch (e) { toast('Kunde inte läsa projektet: ' + e.message); return false; }
+  state.project = w.project || '';
+  state.active = -1;
+  activate(Math.min(w.active ?? 0, state.docs.length - 1));
+  return true;
+}
+function writeStorage(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+  catch { toast('Webbläsarens lagring är full. Ta bort gamla projekt.'); return false; }
+}
+let autoTimer = 0;
+function scheduleAutosave() {
+  clearTimeout(autoTimer);
+  autoTimer = setTimeout(() => { if (state.docs.length) writeStorage(AUTO_KEY, workspace()); }, 400);
+}
+function readJson(key) { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } }
+function listProjects() {
+  return Object.keys(localStorage).filter((k) => k.startsWith(PROJ_PREFIX))
+    .map((k) => ({ name: k.slice(PROJ_PREFIX.length), ...(readJson(k) ?? {}) }))
+    .filter((p) => Array.isArray(p.docs))
+    .sort((a, b) => (b.saved || '').localeCompare(a.saved || ''));
+}
+function describe(w) {
+  const docs = w.docs ?? [];
+  const first = docs[0] ?? {};
+  const label = first.sql?.name || first.name || (first.fileName || '').replace(/\.rtpl$/i, '');
+  const n = docs.length - 1;
+  const changed = docs.filter((d) => d.current !== d.original).length;
+  return `${docs.length} mall${docs.length === 1 ? '' : 'ar'}${n > 0 ? ` (varav ${n} överlagring${n === 1 ? '' : 'ar'})` : ''}${changed ? `, ${changed} ändrad${changed === 1 ? '' : 'e'}` : ''}${label ? ' · ' + label : ''}`;
+}
+const when = (iso) => iso ? new Date(iso).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' }) : '';
+
+function saveProject(name) {
+  name = name.trim();
+  if (!name) { toast('Ange ett namn'); return false; }
+  state.project = name;
+  const w = workspace();
+  if (!writeStorage(PROJ_PREFIX + name, w)) return false;
+  writeStorage(AUTO_KEY, w);
+  renderStatus();
+  toast(`Projektet ${name} är sparat`);
+  return true;
+}
+function renderProjects() {
+  const ps = listProjects();
+  const auto = readJson(AUTO_KEY);
+  const rows = ps.map((p) => `<tr><td><b>${esc(p.name)}</b><div class="muted" style="font-size:12px">${esc(describe(p))} · ${esc(when(p.saved))}</div></td>
+    <td style="text-align:right;white-space:nowrap"><button data-open="${esc(p.name)}">Öppna</button> <button data-del="${esc(p.name)}" title="Ta bort projektet från webbläsaren">Ta bort</button></td></tr>`).join('');
+  const html = `${auto && !state.docs.length ? `<p><button data-open-auto="1" class="primary">Fortsätt där du var</button> <span class="muted">${esc(describe(auto))} · ${esc(when(auto.saved))}</span></p>` : ''}
+    ${rows ? `<table style="width:100%;border-collapse:collapse">${rows}</table>` : '<p class="muted">Inga sparade projekt.</p>'}`;
+  $('#projList').innerHTML = html;
+  $('#recent').innerHTML = (auto || ps.length) ? `<h3 style="margin:16px 0 6px">Projekt</h3>${html}` : '';
+}
+function onProjectClick(e) {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.openAuto) { if (restoreWorkspace(readJson(AUTO_KEY))) closeModals(); }
+  else if (b.dataset.open) { const w = readJson(PROJ_PREFIX + b.dataset.open); if (w && restoreWorkspace({ ...w, project: b.dataset.open })) { closeModals(); toast(`Projektet ${b.dataset.open} är öppnat`); } }
+  else if (b.dataset.del) {
+    if (!confirm(`Ta bort projektet ${b.dataset.del} från webbläsaren? Det går inte att ångra.`)) return;
+    localStorage.removeItem(PROJ_PREFIX + b.dataset.del);
+    if (state.project === b.dataset.del) state.project = '';
+    renderProjects(); renderStatus();
+  }
+}
+
+function renderStatus() {
+  scheduleAutosave();
+  $('#projName').textContent = state.project ? 'Projekt: ' + state.project : '';
+  const s = $('#status');
+  $('#docTabs').innerHTML = state.docs.map((d, i) => {
+    const v = i === state.active ? state : d;
+    const report = v.tpl.kind === 'report';
+    const name = (report ? (v.sql?.name || v.name || v.fileName.replace(/\.rtpl$/i, '')) : v.name) || '(namnlös)';
+    return `<button data-doc="${i}" class="${i === state.active ? 'on' : ''}" title="${report ? 'Rapportmall' : 'Överlagrad mall (pgm = mall)'}">${isDirty(i) ? '● ' : ''}<span class="kind">${report ? 'Rapport' : 'Överlagring'}</span>${esc(name)}</button>`;
+  }).join('');
+  $('#ctool').hidden = !state.tpl;
+  const n = topSelection().length;
+  document.querySelectorAll('#ctool [data-align]').forEach((b) => { b.disabled = n < (b.dataset.align.startsWith('dist') ? 3 : 2); });
+  const sel = selection();
+  $('#sbSel').textContent = sel.length > 1 ? `${sel.length} markerade` : sel.length ? `${{ frame: 'Ram', window: 'Fönster', field: 'Fält' }[sel[0].kind]} ${itemLabel(sel[0])}` : '';
+  const grid = (state.tpl?.header ?? reportDoc()?.tpl.header)?.int('gridSize') || 14;
+  $('#sbGrid').textContent = state.tpl ? `Rutnät ${grid} pt · Fäst ${$('#cSnap').checked ? 'på' : 'av'} · ${Math.round(state.zoom * 100)} %` : '';
+  if (!state.tpl) { s.textContent = 'Ingen mall'; s.className = 'pill'; return; }
+  const dirty = isDirty(state.active);
+  s.textContent = dirty ? 'Ändrad mot databasen' : 'Oförändrad';
+  s.title = dirty ? 'Mallen skiljer sig från den som öppnades. Spara i databasen med Spara › SQL.' : '';
+  s.className = 'pill' + (dirty ? ' dirty' : '');
+  $('#bUndo').disabled = !state.undo.length;
+  $('#bRedo').disabled = !state.redo.length;
+  const it = state.byId.get(state.sel);
+  $('#bDup').disabled = !it || state.extra.length > 0;
+  $('#bDel').disabled = !it;
+}
+
+function renderAll() {
+  renderPage(); renderTree(); renderInfo(); renderWarnings(); renderProps(); renderStatus();
+}
+
+// ------------------------------------------------------------------ egenskaper
+
+const ENUMS = {
+  frameType: [[0, 'Ingen'], [1, 'Fyrkantig'], [2, 'Rundade hörn']],
+  scrollType: [[0, 'Fast position'], [1, 'Vertikal skroll'], [2, 'Horisontell-vertikal skroll'], [101, 'Delsumma, huvud'], [102, 'Delsumma, fot']],
+  fieldType: [[0, 'Fast text'], [1, 'Datafält'], [2, 'Bitmapp'], [3, 'Länkad ledtext']],
+  orientation: [[1, 'Stående'], [2, 'Liggande']],
+  printerColor: [[1, 'Svartvitt'], [2, 'Färg']],
+  duplex: [[1, 'Enkelsidig'], [2, 'Dubbelsidig, lång kant'], [3, 'Dubbelsidig, kort kant']],
+  paperSize: [[9, 'A4'], [8, 'A3'], [11, 'A5'], [1, 'Letter'], [5, 'Legal']],
+};
+
+// [nyckel, etikett, typ, extra]  typ: text | int | yn (Y/N) | b01 (0/1) | enum
+const FRAME_PROPS = [
+  ['name', 'Namn', 'text'], ['x', 'X', 'int'], ['y', 'Y', 'int'], ['width', 'Bredd', 'int'], ['height', 'Höjd', 'int'],
+  ['frameType', 'Ram vid utskrift', 'enum'], ['penSize', 'Linjetjocklek', 'int'], ['cornerDiameter', 'Hörnradie', 'int'],
+  ['continuation', 'Fortsättningsram (sätts av rapportprogrammet)', 'yn', { unknown: true }],
+];
+const WINDOW_PROPS = [
+  ['name', 'Namn', 'text'], ['prompt', 'Beskrivning', 'text'],
+  ['x', 'X', 'int'], ['y', 'Y', 'int'], ['width', 'Bredd', 'int'], ['height', 'Höjd', 'int'],
+  ['scrollType', 'Skrolltyp', 'enum'], ['spaceBeforeFirst', 'Offset första', 'int'], ['spaceBeforeAllButFirst', 'Offset övriga', 'int'],
+  ['scaling', 'Skalning', 'b01'], ['userPageBreak', 'Generera sidbrytning', 'b01'],
+  ['newPage', 'Ny sida före ramen', 'yn'], ['invisible', 'Osynligt', 'yn'], ['level', 'Nivå (0–7)', 'int'],
+  ['paintOff', 'PaintOff (räknas om vid inläsning)', 'int', { unknown: true, readonly: true }],
+  ['frameType', 'Ram vid utskrift', 'enum'], ['penSize', 'Linjetjocklek', 'int'], ['cornerDiameter', 'Hörnradie', 'int'],
+];
+function fieldProps(v) {
+  const fixed = v.isFixedText;
+  const p = [
+    ['fieldType', 'Typ av fält', 'enum'],
+    fixed ? ['prompt', 'Text', 'text'] : ['name', 'Term', 'text'],
+  ];
+  if (!fixed) p.push(['table', 'Tabell', 'text'], ['prompt', v.isBitmap ? 'Sökväg (BMP)' : 'Ledtext', 'text']);
+  p.push(['x', 'X', 'int'], ['y', 'Y', 'int'], ['length', fixed ? 'Bredd (pt)' : 'Längd (tecken)', 'int']);
+  if (fixed) p.push(['isLinked', 'Höjd (pt)', 'int']);
+  else p.push(['leftJustification', 'Vänsterjusterad', 'yn'], ['isLinked', 'Länka vid utskrift', 'yn'],
+    ['suppressOnZero', 'Undertryck vid noll', 'yn'], ['clipText', 'Klipp text vid utskrift', 'yn'],
+    ['decimalControl', 'Decimalnollekontroll', 'int']);
+  p.push(['invisible', 'Osynligt', 'yn']);
+  if (!fixed) p.push(['useAsBmp', 'Bitmappsfält', 'yn']);
+  p.push(['frameType', 'Ram vid utskrift', 'enum'], ['penSize', 'Linjetjocklek', 'int'],
+    [v.isBitmap && v.version >= 23 ? 'cornerDiameter' : 'cornerDiameter', v.isBitmap && v.version >= 23 ? 'Bildskala (%)' : 'Hörnradie', 'int']);
+  if (v.version >= 26) p.push(['fillChar', 'Utfyllnadstecken', 'text'], ['fillRight', 'Fyll till höger', 'b01']);
+  return p;
+}
+const HEADER_PROPS = [
+  ['printerName', 'Skrivare', 'text'], ['orientation', 'Orientering', 'enum'], ['paperSize', 'Pappersformat', 'enum'],
+  ['paperWidth', 'Pappersbredd (0,1 mm)', 'int'], ['paperLength', 'Papperslängd (0,1 mm)', 'int'], ['paperTray', 'Fack', 'int'],
+  ['printerColor', 'Färg', 'enum'], ['duplex', 'Dubbelsidigt', 'enum'], ['printQuality', 'Utskriftskvalitet', 'int'],
+  ['copyQuestion', 'Visa utskriftsdialog vid utskrift', 'b01'], ['showGrid', 'Visa rutnät', 'b01'], ['gridSize', 'Rutnätsstorlek', 'int'],
+  ['sendDocMultiple', 'SendDocMultiple', 'b01'], ['batchPrint', 'Batchutskrift', 'b01'],
+  ['obsolete13', 'Föråldrat [13], skrivs tomt', 'text', { unknown: true, readonly: true }], ['obsolete17', 'Föråldrat [17], alltid 0', 'int', { unknown: true, readonly: true }],
+];
+
+function origView() {
+  // Samma objekt i originalet, för att markera ändrade värden.
+  if (!renderProps.cache || renderProps.cache.text !== state.original) {
+    try { renderProps.cache = { text: state.original, tpl: RtplTemplate.parse(state.original) }; } catch { renderProps.cache = null; }
+  }
+  return renderProps.cache?.tpl;
+}
+function findOrig(it) {
+  const o = origView();
+  if (!o || !it) return null;
+  try {
+    const frames = o.kind === 'overlay' ? [o.overlayFrame] : o.copies[state.copy]?.frames;
+    const [fi, wi, li] = it.path;
+    let v = frames?.[fi];
+    if (wi !== undefined) v = v?.windows[wi];
+    if (li !== undefined) v = v?.fields[li];
+    return v ?? null;
+  } catch { return null; }
+}
+
+function propRow(view, orig, p) {
+  const c = propInput(view, orig, p);
+  if (!c) return '';
+  return `<tr title="${c.unknown ? 'Betydelsen är inte säkert verifierad' : c.key}"><td class="l">${esc(c.label)}</td><td>${c.input}</td></tr>`;
+}
+function propInput(view, orig, [key, label, type, extra = {}]) {
+  let cur;
+  try { cur = view.get(key); } catch { return null; }
+  let o = null;
+  try { o = orig ? orig.get(key) : null; } catch { o = null; }
+  const changed = o !== null && o !== cur ? ' changed' : '';
+  const id = `p_${key}`;
+  let input;
+  if (type === 'yn') input = `<input type="checkbox" data-k="${key}" data-t="yn" ${view.bool(key) ? 'checked' : ''} class="${changed}">`;
+  else if (type === 'b01') input = `<input type="checkbox" data-k="${key}" data-t="b01" ${view.int(key) ? 'checked' : ''} class="${changed}">`;
+  else if (type === 'enum') {
+    const opts = ENUMS[key] ?? [];
+    const val = view.int(key);
+    const known = opts.some(([v]) => v === val);
+    input = `<select data-k="${key}" data-t="int" class="${changed}">${known ? '' : `<option value="${val}" selected>${val}</option>`}${opts.map(([v, l]) => `<option value="${v}"${v === val ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  } else if (relOrigin && (key === 'x' || key === 'y')) {
+    input = `<input type="number" data-k="${key}" data-t="int" data-rel="1" value="${view.int(key) - relOrigin[key]}" class="${changed}" title="Relativt ramens hörn. På sidan: ${esc(cur)}">`;
+    label += ' i ramen';
+  } else input = `<input type="${type === 'int' ? 'number' : 'text'}" data-k="${key}" data-t="${type}" value="${esc(cur)}" class="${changed}">`;
+  void id;
+  if (extra.readonly) input = input.replace(/^<(input|select)/, '<$1 disabled');
+  return { key, label, type, input, changed: !!changed, unknown: !!extra.unknown };
+}
+
+const POS_KEYS = { x: 'X', y: 'Y', width: 'Bredd', height: 'Höjd', length: 'Längd' };
+const BORDER_KEYS = new Set(['frameType', 'penSize', 'cornerDiameter']);
+const IDENT_KEYS = new Set(['name', 'prompt', 'table', 'fieldType']);
+const sec = (title, body, right = '') => body ? `<div class="sec"><div class="t"><span>${title}</span><span>${right}</span></div>${body}</div>` : '';
+
+/** Egenskaperna i grupper: identitet, position och storlek, text, utskrift, ram och avancerat (osäkra värden). */
+function groupedProps(view, orig, props, { font, origFont, fixed } = {}) {
+  const cells = props.map((p) => ({ p, c: propInput(view, orig, p) })).filter((x) => x.c);
+  const used = new Set();
+  const take = (f) => cells.filter((x) => !used.has(x) && f(x)).map((x) => (used.add(x), x));
+  const adv = take((x) => x.c.unknown);
+  const ident = take((x) => IDENT_KEYS.has(x.p[0]));
+  const pos = take((x) => x.p[0] in POS_KEYS || (x.p[0] === 'isLinked' && x.p[2] === 'int'));
+  const border = take((x) => BORDER_KEYS.has(x.p[0]));
+  const just = take((x) => x.p[0] === 'leftJustification')[0];
+  const flags = take((x) => x.p[2] === 'yn' || x.p[2] === 'b01');
+  const other = take(() => true);
+  const rows = (xs) => xs.length ? `<table>${xs.map((x) => `<tr title="${x.p[0]}"><td class="l">${esc(x.c.label)}</td><td>${x.c.input}</td></tr>`).join('')}</table>` : '';
+  const posLabel = (x) => x.p[0] === 'isLinked' ? 'Höjd' : x.p[0] === 'length' ? (fixed ? 'Bredd' : 'Längd, tkn') : POS_KEYS[x.p[0]];
+  let text = '';
+  if (font) {
+    const f = fontCss(font), o = origFont ? fontCss(origFont) : null;
+    const ch = (a, b) => (o && a !== b ? ' changed' : '');
+    const tog = (k, ic, on, title) => `<label title="${title}"><input type="checkbox" data-font="${k}" ${on ? 'checked' : ''} class="${ch(on, o?.[k])}">${icon(ic)}</label>`;
+    const left = just ? view.bool('leftJustification') : true;
+    const justTog = just ? `<span class="tog${just.c.changed ? ' changed' : ''}"><label title="Vänsterjusterad"><input type="radio" name="just" data-k="leftJustification" data-t="ynv" value="Y" ${left ? 'checked' : ''}>${icon('a-left')}</label><label title="Högerjusterad"><input type="radio" name="just" data-k="leftJustification" data-t="ynv" value="N" ${left ? '' : 'checked'}>${icon('a-right')}</label></span>` : '';
+    text = sec('Text', `<div class="grid" style="grid-template-columns:1fr 64px">
+        <label><input type="text" list="fonts" data-font="face" value="${esc(f.face)}" class="${ch(f.face, o?.face)}" style="text-align:left"></label>
+        <label><input type="number" data-font="size" value="${f.size}" min="4" max="96" class="${ch(f.size, o?.size)}"><span style="padding-right:6px">pt</span></label></div>
+      <div class="tools"><span class="tog">${tog('bold', 'bold', f.bold, 'Fet')}${tog('italic', 'italic', f.italic, 'Kursiv')}${tog('underline', 'underline', f.underline, 'Understruken')}</span>${justTog}
+        <input type="color" data-font="color" value="${f.color}" class="${ch(f.color, o?.color)}" title="Färg" style="width:34px;height:26px;padding:1px;border:1px solid var(--line2);border-radius:4px;margin-left:auto"></div>
+      <datalist id="fonts"><option>Arial</option><option>Arial Narrow</option><option>Times New Roman</option><option>Courier New</option><option>Calibri</option><option>Verdana</option><option>Tahoma</option></datalist>`);
+  }
+  return `${rows(ident)}
+    ${sec('Position och storlek', pos.length ? `<div class="grid">${pos.map((x) => `<label title="${esc(x.c.label)}"><span>${posLabel(x)}</span>${x.c.input}</label>`).join('')}</div>` : '', relOrigin ? 'i ramen' : 'på sidan, pt')}
+    ${text}
+    ${sec('Utskrift', rows(other) + (flags.length ? `<div class="checks">${flags.map((x) => `<label title="${x.p[0]}">${x.c.input}${esc(x.c.label)}</label>`).join('')}</div>` : ''))}
+    ${sec('Ram vid utskrift', rows(border))}
+    ${adv.length ? `<details class="sec"><summary>Avancerat (${adv.length})</summary>${rows(adv)}${adv.filter((x) => x.p[2] === 'yn' || x.p[2] === 'b01').length ? '' : ''}<p class="hint">Värden som Jeeves sätter själv eller vars betydelse inte är helt verifierad. Se docs/rtpl-format.md.</p></details>` : ''}`;
+}
+
+function fontRows(font, orig) {
+  if (!font) return '';
+  const f = fontCss(font);
+  const o = orig ? fontCss(orig) : null;
+  const ch = (a, b) => (o && a !== b ? ' changed' : '');
+  return `<h3>Typsnitt</h3><table>
+    <tr><td class="l">Typsnitt</td><td><input type="text" list="fonts" data-font="face" value="${esc(f.face)}" class="${ch(f.face, o?.face)}"></td></tr>
+    <tr><td class="l">Storlek (pt)</td><td><input type="number" data-font="size" value="${f.size}" min="4" max="96" class="${ch(f.size, o?.size)}"></td></tr>
+    <tr><td class="l">Fet</td><td><input type="checkbox" data-font="bold" ${f.bold ? 'checked' : ''} class="${ch(f.bold, o?.bold)}"></td></tr>
+    <tr><td class="l">Kursiv</td><td><input type="checkbox" data-font="italic" ${f.italic ? 'checked' : ''} class="${ch(f.italic, o?.italic)}"></td></tr>
+    <tr><td class="l">Understruken</td><td><input type="checkbox" data-font="underline" ${f.underline ? 'checked' : ''} class="${ch(f.underline, o?.underline)}"></td></tr>
+    <tr><td class="l">Färg</td><td><input type="color" data-font="color" value="${f.color}" class="${ch(f.color, o?.color)}"></td></tr>
+  </table>
+  <datalist id="fonts"><option>Arial</option><option>Arial Narrow</option><option>Times New Roman</option><option>Courier New</option><option>Calibri</option><option>Verdana</option><option>Tahoma</option></datalist>`;
+}
+
+const ALIGN = [
+  ['left', 'Vänster'], ['hcenter', 'Mitten'], ['right', 'Höger'],
+  ['top', 'Topp'], ['vcenter', 'Mitten'], ['bottom', 'Botten'],
+  ['sameW', 'Samma bredd'], ['sameH', 'Samma höjd'], ['sameSize', 'Samma storlek'],
+  ['distH', 'Fördela vågrätt'], ['distV', 'Fördela lodrätt'],
+];
+function itemLabel(it) {
+  const v = it.view;
+  return it.kind === 'field' && v.isFixedText ? '“' + v.get('prompt') + '”' : (v.get('name') || v.get('prompt'));
+}
+function multiProps() {
+  const sel = selection();
+  const kinds = { frame: 'ramar', window: 'fönster', field: 'fält' };
+  const count = Object.entries(sel.reduce((a, it) => ((a[it.kind] = (a[it.kind] || 0) + 1), a), {}))
+    .map(([k, n]) => `${n} ${kinds[k]}`).join(', ');
+  return `<div class="head">${icon('copy')}<b>${sel.length} markerade</b></div><div class="sub">${count}</div>
+    <p class="hint">Justera och fördela med knapparna i verktygsraden. Allt justeras mot det först markerade, som har tjockare ram: <b>${esc(itemLabel(sel[0]))}</b>.</p>
+    ${sec('Storlek', `<div class="alignbar">${ALIGN.filter(([k]) => k.startsWith('same')).map(([k, l]) => `<button data-align="${k}">${l}</button>`).join('')}</div><p class="hint">Ett datafälts höjd följer typsnittet.</p>`)}
+    ${sec('Markerade', sel.map((it) => `<div class="hint" style="display:flex;gap:6px;align-items:center;padding:1px 0">${itemIcon(it)}${esc(itemLabel(it))}</div>`).join(''))}`;
+}
+
+function align(op) {
+  const items = topSelection();
+  if (items.length < 2) return;
+  const ref = geom(state.byId.get(state.sel) ?? items[0]);
+  change(() => {
+    if (op === 'distH' || op === 'distV') {
+      const h = op === 'distH', P = h ? 'x' : 'y', S = h ? 'w' : 'h';
+      const gs = items.map((it) => ({ it, g: geom(it) })).sort((a, b) => a.g[P] - b.g[P]);
+      const first = gs[0].g, last = gs[gs.length - 1].g;
+      const gap = (last[P] + last[S] - first[P] - gs.reduce((a, x) => a + x.g[S], 0)) / (gs.length - 1);
+      let pos = first[P] + first[S] + gap;
+      for (const { it, g } of gs.slice(1, -1)) {
+        const d = Math.round(pos - g[P]);
+        moveBy(it, h ? d : 0, h ? 0 : d);
+        pos += g[S] + gap;
+      }
+      return;
+    }
+    for (const it of items) {
+      const g = geom(it);
+      const dx = { left: ref.x - g.x, right: ref.x + ref.w - g.x - g.w, hcenter: ref.x + ref.w / 2 - g.x - g.w / 2 }[op] ?? 0;
+      const dy = { top: ref.y - g.y, bottom: ref.y + ref.h - g.y - g.h, vcenter: ref.y + ref.h / 2 - g.y - g.h / 2 }[op] ?? 0;
+      if (dx || dy) moveBy(it, Math.round(dx), Math.round(dy));
+      if (op === 'sameW' || op === 'sameSize') setSize(it, ref.w, op === 'sameSize' ? ref.h : g.h);
+      if (op === 'sameH') setSize(it, g.w, ref.h);
+    }
+  });
+}
+
+function renderProps() {
+  relOrigin = null;
+  const box = $('#props');
+  const { tpl } = state;
+  if (!tpl) { box.innerHTML = '<p class="muted">Ingen mall öppnad.</p>'; return; }
+  if (state.extra.length) { box.innerHTML = multiProps(); return; }
+  const it = state.byId.get(state.sel);
+  if (!it) {
+    if (tpl.kind !== 'report') { box.innerHTML = '<p class="muted">Klicka på en ram, ett fönster eller ett fält.</p>'; return; }
+    const orig = origView()?.header, h = tpl.header;
+    const cells = (keys) => HEADER_PROPS.filter((p) => keys.includes(p[0]) && !p[3]?.unknown);
+    const adv = HEADER_PROPS.filter((p) => p[3]?.unknown);
+    const flags = (ps) => `<div class="checks">${ps.map((p) => propInput(h, orig, p)).filter(Boolean).map((c) => `<label>${c.input}${esc(c.label)}</label>`).join('')}</div>`;
+    box.innerHTML = `<div data-target="header"><div class="head">${icon('file')}<b>Mallinställningar</b></div>
+      <div class="sub">Klicka på en ram, ett fönster eller ett fält för att redigera det.</div>
+      ${sec('Skrivare och papper', `<table>${cells(['printerName', 'orientation', 'paperSize', 'paperWidth', 'paperLength', 'paperTray', 'printerColor', 'duplex', 'printQuality']).map((p) => propRow(h, orig, p)).join('')}</table>`)}
+      ${sec('Rutnät', `<table>${cells(['gridSize']).map((p) => propRow(h, orig, p)).join('')}</table>${flags(cells(['showGrid']))}`)}
+      ${sec('Utskrift', flags(cells(['copyQuestion', 'sendDocMultiple', 'batchPrint'])))}
+      ${adv.length ? `<details class="sec"><summary>Avancerat (${adv.length})</summary><table>${adv.map((p) => propRow(h, orig, p)).join('')}</table><p class="hint">Föråldrade värden som Jeeves läser och kastar.</p></details>` : ''}</div>`;
+    return;
+  }
+  const v = it.view, orig = findOrig(it);
+  const fr = focusFrame();
+  relOrigin = fr && it.kind !== 'frame' ? { x: fr.view.int('x'), y: fr.view.int('y') } : null;
+  const title = it.kind === 'frame' ? 'ram' : it.kind === 'window' ? ([1, 2].includes(v.int('scrollType')) ? 'skrollfönster' : 'fönster') : v.isFixedText ? 'fast text' : v.isBitmap ? 'bitmapp' : 'datafält';
+  const props = it.kind === 'frame' ? FRAME_PROPS : it.kind === 'window' ? WINDOW_PROPS : fieldProps(v);
+  const sub = it.kind === 'field' && !v.isFixedText ? [v.get('table'), v.get('prompt')].filter(Boolean).join(' · ') : it.kind === 'window' ? v.get('prompt') : '';
+  box.innerHTML = `<div data-target="sel">
+    <div class="head">${itemIcon(it)}<b>${esc(itemLabel(it))}</b><span class="muted">${title}</span>
+      ${it.kind === 'frame' && !fr ? `<button class="ghost" data-focus="1" title="Redigera bara den här ramen (dubbelklick)" style="margin-left:auto">${icon('focus')}</button>` : ''}</div>
+    ${sub ? `<div class="sub">${esc(sub)}</div>` : ''}
+    ${groupedProps(v, orig, props, { font: it.kind !== 'frame' ? v.font : null, origFont: orig?.font, fixed: it.kind === 'field' && v.isFixedText })}</div>`;
+}
+
+function onPropChange(e) {
+  const el = e.target;
+  const tgt = el.closest('[data-target]')?.dataset.target;
+  const view = tgt === 'header' ? state.tpl.header : state.byId.get(state.sel)?.view;
+  if (!view) return;
+  if (el.dataset.k) {
+    const k = el.dataset.k, t = el.dataset.t;
+    let val;
+    if (t === 'yn') val = el.checked;
+    else if (t === 'b01') val = el.checked ? 1 : 0;
+    else if (t === 'ynv') val = el.value === 'Y';
+    else if (t === 'int') { val = parseInt(el.value, 10); if (!Number.isFinite(val)) return; }
+    else val = el.value;
+    if (k === 'fieldType' && view.isFixedText !== (val === 0)) {
+      toast('Byte mellan fast text och datafält ändrar betydelsen av flera värden. Kontrollera Längd och Höjd.');
+    }
+    if (el.dataset.rel && relOrigin) val += relOrigin[k];
+    const it = state.byId.get(state.sel);
+    // X och Y flyttar objektet med sitt innehåll, eftersom alla koordinater är absoluta på sidan.
+    if (tgt !== 'header' && it && (k === 'x' || k === 'y')) change(() => moveBy(it, k === 'x' ? val - view.int('x') : 0, k === 'y' ? val - view.int('y') : 0));
+    else change(() => view.set(k, val));
+  } else if (el.dataset.font) {
+    const font = view.font;
+    const k = el.dataset.font;
+    change(() => {
+      if (k === 'face') font.set('faceName', el.value);
+      if (k === 'size') {
+        const pt = Math.max(1, parseFloat(el.value) || 10);
+        font.set('printerHeight', -Math.round(pt));
+        font.set('height', -Math.round(pt * 96 / 72));
+      }
+      if (k === 'bold') font.set('weight', el.checked ? 700 : 400);
+      if (k === 'italic') font.set('italic', el.checked ? 255 : 0);
+      if (k === 'underline') font.set('underline', el.checked ? 1 : 0);
+      if (k === 'color') {
+        const h = el.value.slice(1);
+        const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
+        font.set('color', r | (g << 8) | (b << 16));
+      }
+    });
+  }
+}
+
+// ------------------------------------------------------------------ mus och tangentbord
+
+function refreshSelection() { renderPage(); renderTree(); renderProps(); renderStatus(); }
+function toggleSelect(id) {
+  if (!state.sel) state.sel = id;
+  else if (id === state.sel) state.sel = state.extra.shift() ?? null;
+  else if (state.extra.includes(id)) state.extra = state.extra.filter((x) => x !== id);
+  else state.extra.push(id);
+  refreshSelection();
+}
+function select(id, scroll = false) {
+  state.sel = id; state.extra = [];
+  refreshSelection();
+  if (scroll) {
+    document.querySelector(`#page [data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
+  } else {
+    document.querySelector(`#tree [data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' });
+  }
+}
+
+let drag = null;
+function onPageDown(e) {
+  if (e.button !== 0) return;
+  hideCtx();
+  if (preview()) { toast('Förhandsvisningen är skrivskyddad. Stäng den för att redigera.'); return; }
+  const handle = e.target.closest('[data-handle]');
+  const el = e.target.closest('[data-id]');
+  if (!el && !handle) {
+    // Dra en ruta på tom yta för att markera flera.
+    const band = document.createElement('div'); band.className = 'band';
+    $('#page').appendChild(band);
+    drag = { band, add: e.ctrlKey || e.shiftKey || e.metaKey, x0: e.clientX, y0: e.clientY };
+    e.preventDefault(); return;
+  }
+  const it = state.byId.get(handle ? handle.dataset.handle : el.dataset.id);
+  const wasSel = isSelected(it.id);
+  // Shift på ett redan markerat objekt startar en drag med låst riktning i stället för att avmarkera.
+  const add = e.ctrlKey || e.metaKey || (e.shiftKey && !wasSel);
+  if (!handle && add) { toggleSelect(it.id); e.preventDefault(); return; }
+  if (!handle && !wasSel) select(it.id);
+  const moving = handle ? [it] : topSelection();
+  let targets = moving.map((m) => document.querySelector(`#page [data-id="${CSS.escape(m.id)}"]`)).filter(Boolean);
+  const copy = !handle && e.altKey;
+  if (copy) {
+    // Alt+dra: originalen står kvar och en genomskinlig kopia följer musen.
+    targets = targets.map((t) => {
+      const c = t.cloneNode(true);
+      c.classList.add('ghostcopy');
+      [c, ...c.querySelectorAll('[data-id],[data-handle]')].forEach((x) => { x.removeAttribute('data-id'); x.removeAttribute('data-handle'); });
+      t.parentNode.appendChild(c);
+      return c;
+    });
+    document.body.classList.add('copying');
+  }
+  drag = {
+    it, moving, resize: !!handle, copy, shiftToggle: e.shiftKey && wasSel && !handle,
+    x0: e.clientX, y0: e.clientY, dx: 0, dy: 0, target: targets[0], targets, g: geom(it), box: unionGeom(moving),
+    ...guideData(moving),
+  };
+  e.preventDefault();
+}
+function snap(v) {
+  if (!$('#cSnap').checked) return Math.round(v);
+  const g = state.tpl.header?.int('gridSize') || 14;
+  return Math.round(v / g) * g;
+}
+function onMove(e) {
+  if (!drag) return;
+  const z = state.zoom;
+  const rawDx = (e.clientX - drag.x0) / z, rawDy = (e.clientY - drag.y0) / z;
+  if (drag.band) {
+    const r = $('#page').getBoundingClientRect();
+    const x = Math.min(e.clientX, drag.x0) - r.left, y = Math.min(e.clientY, drag.y0) - r.top;
+    Object.assign(drag.band.style, { left: x + 'px', top: y + 'px', width: Math.abs(e.clientX - drag.x0) + 'px', height: Math.abs(e.clientY - drag.y0) + 'px' });
+    drag.x1 = e.clientX; drag.y1 = e.clientY;
+    return;
+  }
+  // Ctrl under draget: ingen fästning alls, varken mot rutnät eller guider.
+  const free = e.ctrlKey || e.metaKey, thr = 6 / z, useGuides = $('#cGuides').checked && !free;
+  const guides = [];
+  if (drag.resize) {
+    let w = drag.g.w + rawDx, h = drag.g.h + rawDy;
+    if (useGuides) {
+      const sx = bestSnap([drag.g.x + w], drag.xs, thr); if (sx) { w += sx.d; guides.push(['v', sx.at]); }
+      const sy = bestSnap([drag.g.y + h], drag.ys, thr); if (sy) { h += sy.d; guides.push(['h', sy.at]); }
+    }
+    drag.dx = Math.round(w - drag.g.w); drag.dy = Math.round(h - drag.g.h);
+    const W = Math.max(2, drag.g.w + drag.dx), H = Math.max(2, drag.g.h + drag.dy);
+    drag.target.style.width = W * z + 'px';
+    drag.target.style.height = H * z + 'px';
+    drawGuides(guides);
+    showDragInfo(`${W} × ${H} pt`, drag.g.x, drag.g.y);
+    return;
+  }
+  let dx = free ? Math.round(rawDx) : snap(drag.g.x + rawDx) - drag.g.x;
+  let dy = free ? Math.round(rawDy) : snap(drag.g.y + rawDy) - drag.g.y;
+  const lockX = e.shiftKey && Math.abs(rawDx) < Math.abs(rawDy), lockY = e.shiftKey && !lockX;
+  if (lockX) dx = 0;
+  if (lockY) dy = 0;
+  const b = drag.box;
+  if (useGuides) {
+    if (!lockX) { const sx = bestSnap([b.x + dx, b.x + b.w / 2 + dx, b.x + b.w + dx], drag.xs, thr); if (sx) { dx = Math.round(dx + sx.d); guides.push(['v', sx.at]); } }
+    if (!lockY) { const sy = bestSnap([b.y + dy, b.y + b.h / 2 + dy, b.y + b.h + dy], drag.ys, thr); if (sy) { dy = Math.round(dy + sy.d); guides.push(['h', sy.at]); } }
+  }
+  drag.dx = dx; drag.dy = dy;
+  for (const t of drag.targets) t.style.transform = `translate(${dx * z}px, ${dy * z}px)`;
+  const nb = { x: b.x + dx, y: b.y + dy, w: b.w, h: b.h };
+  drawGuides(guides, nb, drag.sibs);
+  const o = coordOrigin();
+  const sg = (n) => (n > 0 ? '+' : n < 0 ? '−' : '±') + Math.abs(n);
+  showDragInfo(`x ${nb.x - o.x} · y ${nb.y - o.y}   Δ ${sg(dx)}, ${sg(dy)}${drag.copy ? '   kopia' : ''}`, nb.x, nb.y);
+}
+function onUp() {
+  if (!drag) return;
+  document.body.classList.remove('copying');
+  if (drag.band) { finishBand(drag); drag = null; return; }
+  const { it, moving, dx, dy, resize, g, copy, shiftToggle } = drag;
+  drag = null;
+  if (!dx && !dy) { if (shiftToggle) toggleSelect(it.id); else renderPage(); return; }
+  if (copy) { copyMoved(moving, dx, dy); return; }
+  change(() => {
+    if (!resize) for (const m of moving) moveBy(m, dx, dy);
+    else setSize(it, g.w + dx, g.h + dy);
+  });
+}
+
+/** Markerar det som ligger helt inom rutan: fält i första hand, annars fönster, annars ramar. */
+function finishBand(d) {
+  d.band.remove();
+  if (d.x1 === undefined || (Math.abs(d.x1 - d.x0) < 3 && Math.abs(d.y1 - d.y0) < 3)) { if (!d.add) select(null); return; }
+  const r = $('#page').getBoundingClientRect(), z = state.zoom;
+  const x0 = (Math.min(d.x0, d.x1) - r.left) / z, x1 = (Math.max(d.x0, d.x1) - r.left) / z;
+  const y0 = (Math.min(d.y0, d.y1) - r.top) / z, y1 = (Math.max(d.y0, d.y1) - r.top) / z;
+  const showInv = $('#cInv').checked;
+  const inside = state.items.filter((it) => {
+    if (!inFocus(it) || it.id === state.focus) return false;
+    if (!showInv && it.kind !== 'frame' && it.view.bool('invisible')) return false;
+    const g = geom(it);
+    return g.x >= x0 && g.y >= y0 && g.x + g.w <= x1 && g.y + g.h <= y1;
+  });
+  const kind = ['field', 'window', 'frame'].find((k) => inside.some((it) => it.kind === k));
+  const ids = inside.filter((it) => it.kind === kind).map((it) => it.id);
+  if (!d.add) { state.sel = null; state.extra = []; }
+  for (const id of ids) if (!isSelected(id)) { if (!state.sel) state.sel = id; else state.extra.push(id); }
+  refreshSelection();
+}
+
+function duplicateSel() {
+  const it = state.byId.get(state.sel);
+  if (!it) return;
+  if (state.extra.length) { toast('Duplicera fungerar på ett objekt i taget.'); return; }
+  change(() => {
+    const copy = duplicateNode(it.node);
+    const cls = it.kind === 'frame' ? FrameView : it.kind === 'window' ? WindowView : FieldView;
+    const cv = new cls(copy, state.tpl.version);
+    // Fönster och ramar måste ha unika namn. Fält behåller termen (byt den i egenskapspanelen).
+    if (it.kind !== 'field') cv.set('name', cv.get('name') + '_kopia');
+    // Flytta kopian lite så att den syns, med barnen (absoluta koordinater).
+    shiftNode(copy, it.kind, 0, 12);
+  }, { structural: true });
+  // markera kopian: samma föräldraväg, index + 1
+  const p = [...it.path]; p[p.length - 1]++;
+  const id = it.kind + ':' + p.join('.');
+  if (state.byId.has(id)) select(id);
+}
+
+function deleteSel() {
+  const items = topSelection();
+  if (!items.length) return;
+  const it = items[0];
+  const what = items.length > 1 ? `${items.length} markerade objekt${items.some((x) => x.kind !== 'field') ? ' med allt innehåll' : ''}`
+    : it.kind === 'field' ? `fältet ${it.view.get('name') || it.view.get('prompt')}` : `${it.kind === 'window' ? 'fönstret' : 'ramen'} ${it.view.get('name')} med allt innehåll`;
+  if ((items.length > 1 || it.kind !== 'field') && !confirm(`Ta bort ${what}?`)) return;
+  state.sel = null; state.extra = [];
+  change(() => items.forEach((x) => removeNode(x.node)), { structural: true });
+}
+
+/** Markera alla av samma slag i samma förälder (t.ex. alla fält i fönstret). */
+function selectSiblings() {
+  const it = state.byId.get(state.sel), fr = focusFrame();
+  const sib = it && it !== fr ? (it.parent ? it.parent.children : state.items.filter((x) => x.kind === 'frame')).filter((x) => x.kind === it.kind)
+    : fr ? fr.children : state.items.filter((x) => x.kind === 'frame');
+  state.sel = sib[0]?.id ?? null; state.extra = sib.slice(1).map((x) => x.id);
+  if (it && sib.includes(it)) { state.sel = it.id; state.extra = sib.filter((x) => x !== it).map((x) => x.id); }
+  refreshSelection();
+}
+
+function onKey(e) {
+  const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
+  if (e.key === 'Escape' && $('#ctx').classList.contains('open')) { hideCtx(); return; }
+  if (e.ctrlKey && e.key.toLowerCase() === 's') {
+    e.preventDefault();
+    if (!state.docs.length) return;
+    if (state.project) saveProject(state.project); else openProjects();
+    return;
+  }
+  if (e.ctrlKey && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); undo(); return; }
+  if (e.ctrlKey && e.key.toLowerCase() === 'y' && !typing) { e.preventDefault(); redo(); return; }
+  if (typing) return;
+  if (e.key === '?') { e.preventDefault(); openKeys(); return; }
+  if (!state.tpl) return;
+  if (e.code === 'Space') {
+    // Håll in mellanslag och dra för att panorera.
+    e.preventDefault();
+    if (document.activeElement?.tagName === 'BUTTON') document.activeElement.blur();
+    document.body.classList.add('space');
+    return;
+  }
+  if (e.ctrlKey || e.metaKey) {
+    const k = e.key;
+    if (k === '0') { e.preventDefault(); fitPage(); return; }
+    if (k === '1') { e.preventDefault(); zoomTo(1); return; }
+    if (k === '+' || k === '=') { e.preventDefault(); stepZoom(1); return; }
+    if (k === '-') { e.preventDefault(); stepZoom(-1); return; }
+  }
+  const it = state.byId.get(state.sel);
+  if (e.key === 'Escape') { if (state.sel || !state.focus) select(null); else exitFocus(); return; }
+  if (e.ctrlKey && e.key.toLowerCase() === 'a') { e.preventDefault(); selectSiblings(); return; }
+  if (e.key === 'Tab') { e.preventDefault(); stepSel(e.shiftKey ? -1 : 1); return; }
+  if (!it) return;
+  if (e.key === 'F2' || e.key === 'Enter') { e.preventDefault(); focusName(); return; }
+  if (e.ctrlKey && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicateSel(); return; }
+  if (e.key === 'Delete') { e.preventDefault(); deleteSel(); return; }
+  if (e.ctrlKey && e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); reorderSel(e.key === 'ArrowUp'); return; }
+  const step = e.shiftKey ? 10 : 1;
+  const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+  if (d && preview()) { toast('Förhandsvisningen är skrivskyddad. Stäng den för att redigera.'); return; }
+  if (d) { e.preventDefault(); change(() => topSelection().forEach((x) => moveBy(x, d[0], d[1]))); }
+}
+
+// ------------------------------------------------------------------ in och ut
+
+function openModal(id) { $(id).classList.add('open'); }
+function closeModals() { document.querySelectorAll('.modal').forEach((m) => m.classList.remove('open')); }
+
+let pasteMode = 'main';
+function openPaste(mode) {
+  pasteMode = mode;
+  $('#mPasteTitle').textContent = mode === 'main' ? 'Klistra in mall' : 'Klistra in överlagrad mall (pgm = mall)';
+  $('#pasteText').value = ''; $('#pasteErr').textContent = '';
+  $('#pasteNameRow').hidden = mode === 'main';
+  $('#pasteName').value = mode === 'main' ? '' : suggestOverlayName();
+  openModal('#mPaste');
+  setTimeout(() => $('#pasteText').focus(), 0);
+}
+const clean = (text) => text.replace(/\r\n/g, '\n').replace(/^﻿/, '');
+const fail = (errEl, e) => { errEl ? (errEl.textContent = e.message) : toast(e.message); return false; };
+
+/** Öppnar en mall som ny början: alla tidigare öppna mallar stängs. */
+function tryLoad(text, errEl, fileName = '') {
+  text = clean(text);
+  if (!text.trim()) return false;
+  let tpl;
+  try { tpl = parseTemplate(text); } catch (e) { return fail(errEl, e); }
+  if (unsavedWork() && !confirm('Det finns ändringar som inte är sparade i databasen eller i ett projekt. Öppna ändå?')) return false;
+  state.docs = [newDoc(text, tpl, { fileName, name: tpl.kind === 'overlay' ? fileName.replace(/\.rtpl$/i, '') : '' })];
+  state.project = '';
+  state.active = -1;
+  activate(0);
+  return true;
+}
+/** Lägger till en överlagrad mall bredvid den som är öppen. Den kan sedan väljas och redigeras. */
+function addOverlay(text, errEl, name = '', fileName = '') {
+  text = clean(text);
+  let tpl;
+  try { tpl = parseTemplate(text); } catch (e) { return fail(errEl, e); }
+  if (tpl.kind !== 'overlay') return fail(errEl, new Error('Det här är en rapportmall, inte en överlagrad mall (pgm = mall).'));
+  name = name.trim();
+  if (name && state.docs.some((d, i) => (i === state.active ? state.name : d.name) === name)) return fail(errEl, new Error(`Överlagringen ${name} är redan öppen.`));
+  state.docs.push(newDoc(text, tpl, { name, fileName }));
+  renderAll();
+  toast(`${name || 'Överlagringen'} visas bakom. Välj den i listan för att redigera.`);
+  return true;
+}
+/** Klistra in eller dra in: en överlagrad mall läggs till om en rapportmall redan är öppen. */
+function smartOpen(text, fileName = '') {
+  let kind;
+  try { kind = parseTemplate(clean(text)).kind; } catch (e) { return fail(null, e); }
+  if (kind === 'overlay' && reportDoc()) {
+    const fromFile = fileName.replace(/\.rtpl$/i, '');
+    const name = reportDoc().tpl.overlays.includes(fromFile) ? fromFile : suggestOverlayName();
+    return addOverlay(text, null, name, fileName);
+  }
+  return tryLoad(text, null, fileName);
+}
+
+const lastSql = { ftg: '', sp: '' }; // ForetagKod och sprakkod är oftast samma för alla öppna mallar
+function sqlText() {
+  const q = (s) => "N'" + String(s).replace(/'/g, "''") + "'";
+  const name = $('#sqlName').value, pgm = $('#sqlPgm').value, ftg = $('#sqlFtg').value.trim(), sp = $('#sqlSprak').value.trim();
+  state.sql = { name, pgm, ftg, sp };
+  lastSql.ftg = ftg; lastSql.sp = sp;
+  const where = [
+    `name = ${q(name)}`, `pgm = ${q(pgm)}`,
+    `ForetagKod = ${ftg === '' ? '?' : parseInt(ftg, 10)}`,
+    sp === '' ? 'sprakkod IS NULL' : `sprakkod = ${parseInt(sp, 10)}`,
+  ].join('\n  AND ');
+  return `-- rtpl-editor ${new Date().toISOString().slice(0, 16).replace('T', ' ')}
+-- Kör mot site-databasen. Kontrollera att exakt EN rad påverkas.
+BEGIN TRAN;
+
+-- 1. Nuvarande mall (spara resultatet som säkerhetskopia)
+SELECT name, pgm, ForetagKod, sprakkod, LEN(template) AS langd, template
+FROM rtpl
+WHERE ${where};
+
+-- 2. Uppdatera
+UPDATE rtpl SET template = ${q(state.tpl.serialize())}
+WHERE ${where};
+SELECT @@ROWCOUNT AS paverkade_rader;
+
+-- 3. Byt till COMMIT när du kontrollerat resultatet
+ROLLBACK;
+-- COMMIT;
+`;
+}
+
+function download() {
+  const blob = new Blob([state.tpl.serialize()], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = (state.fileName || state.name || 'mall').replace(/\.rtpl$/i, '') + '.rtpl';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// ------------------------------------------------------------------ koppla ihop
+
+$('#bOpen').onclick = () => openPaste('main');
+$('#bFile').onclick = () => $('#fileIn').click();
+$('#fileIn').onchange = async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  smartOpen(await f.text(), f.name);
+  e.target.value = '';
+};
+$('#bLoadMain').onclick = () => tryLoad($('#pasteMain').value);
+$('#bPasteOk').onclick = () => {
+  const ok = pasteMode === 'main' ? tryLoad($('#pasteText').value, $('#pasteErr'))
+    : addOverlay($('#pasteText').value, $('#pasteErr'), $('#pasteName').value);
+  if (ok) closeModals();
+};
+$('#bOverlay').onclick = () => { if (state.tpl) openPaste('overlay'); };
+document.querySelectorAll('[data-close]').forEach((b) => (b.onclick = closeModals));
+document.querySelectorAll('.modal').forEach((m) => m.addEventListener('mousedown', (e) => { if (e.target === m) closeModals(); }));
+
+$('#bUndo').onclick = undo;
+$('#bRedo').onclick = redo;
+$('#bDup').onclick = duplicateSel;
+$('#bDel').onclick = deleteSel;
+$('#bCopy').onclick = async () => {
+  if (!state.tpl) return;
+  await navigator.clipboard.writeText(state.tpl.serialize());
+  toast('Mallen är kopierad');
+};
+$('#bSave').onclick = () => state.tpl && download();
+$('#bSql').onclick = () => {
+  if (!state.tpl) return;
+  const v = state.sql ?? { name: state.name, pgm: state.tpl.kind === 'overlay' ? 'mall' : '', ftg: lastSql.ftg, sp: lastSql.sp };
+  $('#sqlName').value = v.name; $('#sqlPgm').value = v.pgm; $('#sqlFtg').value = v.ftg; $('#sqlSprak').value = v.sp;
+  $('#sqlOut').value = sqlText();
+  openModal('#mSql');
+};
+['#sqlName', '#sqlPgm', '#sqlFtg', '#sqlSprak'].forEach((s) => ($(s).oninput = () => ($('#sqlOut').value = sqlText())));
+// Namnet på en överlagring följer SQL-namnet, så att listan och rapportens överlagringslista stämmer.
+$('#sqlName').addEventListener('change', () => { if (state.tpl?.kind === 'overlay') { state.name = $('#sqlName').value; renderInfo(); renderStatus(); } });
+$('#bSqlCopy').onclick = async () => { await navigator.clipboard.writeText($('#sqlOut').value); toast('SQL kopierad'); };
+
+$('#selCopy').onchange = (e) => { state.copy = +e.target.value; state.sel = null; state.extra = []; state.focus = null; rebuild(); };
+$('#zoom').onchange = (e) => { state.zoom = +e.target.value; zoomBeforeFocus = null; renderPage(); renderStatus(); };
+$('#docTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-doc]'); if (b && +b.dataset.doc !== state.active) activate(+b.dataset.doc); });
+$('#cPreview').onchange = () => {
+  document.body.classList.toggle('preview', preview());
+  document.querySelectorAll('#modeSeg button').forEach((b) => b.classList.toggle('on', (b.dataset.mode === 'preview') === preview()));
+  renderPage();
+};
+$('#modeSeg').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-mode]');
+  if (!b) return;
+  $('#cPreview').checked = b.dataset.mode === 'preview';
+  $('#cPreview').onchange();
+});
+$('#bSamples2').onclick = () => $('#bSamples').click();
+document.querySelector('.ltabs').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-pane]');
+  if (!b) return;
+  document.querySelectorAll('.ltabs button').forEach((x) => x.classList.toggle('on', x === b));
+  $('#treePane').style.display = b.dataset.pane === 'tree' ? 'flex' : 'none';
+  $('#warnPane').hidden = b.dataset.pane !== 'warn';
+});
+// Menyer: knappen öppnar, klick utanför eller på ett menyval stänger. Kryssrutor och listor låter menyn vara öppen.
+document.addEventListener('click', (e) => {
+  const m = e.target.closest('.menu');
+  const trigger = m && e.target.closest('.menu > button');
+  document.querySelectorAll('.menu.open').forEach((x) => { if (x !== m) x.classList.remove('open'); });
+  if (trigger) { m.classList.toggle('open'); return; }
+  if (m && e.target.closest('.list button')) m.classList.remove('open');
+});
+$('#ctool').addEventListener('click', (e) => { const b = e.target.closest('[data-align]'); if (b && !b.disabled) align(b.dataset.align); });
+const ZOOMS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4, 6, 8];
+function stepZoom(d) {
+  const z = state.zoom;
+  const next = d > 0 ? ZOOMS.find((v) => v > z + 1e-6) ?? ZOOMS.at(-1) : [...ZOOMS].reverse().find((v) => v < z - 1e-6) ?? ZOOMS[0];
+  const r = $('#canvasWrap').getBoundingClientRect();
+  zoomAt(next, r.left + r.width / 2, r.top + r.height / 2);
+}
+$('#zoomIn').onclick = () => stepZoom(1);
+$('#zoomOut').onclick = () => stepZoom(-1);
+$('#bProjQuick').onclick = () => { if (!state.docs.length) return toast('Öppna en mall först'); if (state.project) saveProject(state.project); else openProjects(); };
+$('#page').addEventListener('mousemove', (e) => {
+  const r = $('#page').getBoundingClientRect(), z = state.zoom;
+  let x = Math.round((e.clientX - r.left) / z), y = Math.round((e.clientY - r.top) / z);
+  const fr = focusFrame();
+  if (fr) { x -= fr.view.int('x'); y -= fr.view.int('y'); }
+  $('#sbPos').textContent = `x ${x} · y ${y} pt${fr ? ' i ramen' : ''}`;
+});
+$('#previewRows').oninput = renderPage;
+$('#bSamples').onclick = () => {
+  $('#sampleText').value = localStorage.getItem(SAMPLE_KEY) || '';
+  openModal('#mSamples');
+};
+$('#bSamplesOk').onclick = () => {
+  localStorage.setItem(SAMPLE_KEY, $('#sampleText').value);
+  sampleMap = parseSamples($('#sampleText').value);
+  closeModals();
+  if (!preview()) { $('#cPreview').checked = true; $('#cPreview').onchange(); } else renderPage();
+};
+['#cGrid', '#cLabels', '#cInv', '#cBg', '#fieldText'].forEach((s) => ($(s).onchange = renderPage));
+$('#cSnap').onchange = renderStatus;
+$('#search').oninput = renderTree;
+$('#tree').onclick = (e) => {
+  const d = e.target.closest('[data-id]');
+  if (!d) return;
+  if (e.ctrlKey || e.shiftKey || e.metaKey) toggleSelect(d.dataset.id); else select(d.dataset.id, true);
+};
+$('#props').addEventListener('click', (e) => { if (e.target.closest('[data-focus]') && state.sel) enterFocus(state.sel); });
+$('#page').addEventListener('dblclick', (e) => {
+  const el = e.target.closest('[data-id]');
+  if (el) enterFocus(el.dataset.id); else if (state.focus) exitFocus();
+});
+$('#tree').addEventListener('dblclick', (e) => { const d = e.target.closest('.k-frame'); if (d) enterFocus(d.dataset.id); });
+$('#bCrumbExit').onclick = exitFocus;
+$('#props').addEventListener('click', (e) => { const b = e.target.closest('[data-align]'); if (b && !b.disabled) align(b.dataset.align); });
+$('#props').addEventListener('change', onPropChange);
+$('#page').addEventListener('mousedown', onPageDown);
+window.addEventListener('mousemove', onMove);
+window.addEventListener('mouseup', onUp);
+window.addEventListener('keydown', onKey);
+window.addEventListener('beforeunload', (e) => { if (anyDirty()) e.preventDefault(); });
+
+// Klistra in var som helst när ingen ruta har fokus
+document.addEventListener('paste', (e) => {
+  if (/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) return;
+  const t = e.clipboardData.getData('text');
+  if (t && t.startsWith(CLIP_PREFIX)) {
+    e.preventDefault();
+    try { pasteObjects(JSON.parse(t.slice(CLIP_PREFIX.length))); } catch (err) { toast('Kunde inte klistra in: ' + err.message); }
+    return;
+  }
+  if (t && /^\s*\{?\d+,/.test(t)) { e.preventDefault(); smartOpen(t); }
+});
+// Dra in fil
+document.addEventListener('dragover', (e) => e.preventDefault());
+document.addEventListener('drop', async (e) => {
+  e.preventDefault();
+  const f = e.dataTransfer.files[0];
+  if (f) smartOpen(await f.text(), f.name);
+});
+
+function openProjects() {
+  const r = reportDoc();
+  $('#projNameIn').value = state.project || r?.sql?.name || r?.name || state.name || '';
+  $('#projSaveRow').hidden = !state.docs.length;
+  renderProjects();
+  openModal('#mProj');
+}
+$('#bProj').onclick = openProjects;
+$('#bProjSave').onclick = () => { if (saveProject($('#projNameIn').value)) renderProjects(); };
+$('#projList').addEventListener('click', onProjectClick);
+$('#recent').addEventListener('click', onProjectClick);
+
+renderAll();
+renderProjects();
+
+// ------------------------------------------------------------------ zoom och panorering
+
+function zoomAt(z, cx, cy) {
+  const wrap = $('#canvasWrap'), page = $('#page');
+  const r = page.getBoundingClientRect(), z0 = state.zoom;
+  const px = (cx - r.left) / z0, py = (cy - r.top) / z0;
+  setZoom(z); zoomBeforeFocus = null; renderPage(); renderStatus();
+  const r2 = page.getBoundingClientRect();
+  wrap.scrollLeft += r2.left + px * state.zoom - cx;
+  wrap.scrollTop += r2.top + py * state.zoom - cy;
+}
+function zoomTo(z) {
+  const r = $('#canvasWrap').getBoundingClientRect();
+  zoomAt(z, r.left + r.width / 2, r.top + r.height / 2);
+}
+/** Hela sidan, eller ramen i fokusläge, i fönstret. */
+function fitPage() {
+  const wrap = $('#canvasWrap'), fr = focusFrame();
+  const g = fr ? geom(fr) : pageSize();
+  setZoom(Math.floor(Math.min((wrap.clientWidth - 60) / g.w, (wrap.clientHeight - 100) / g.h) * 20) / 20);
+  zoomBeforeFocus = null; renderPage(); renderStatus();
+  requestAnimationFrame(() => {
+    if (fr) document.querySelector(`#page [data-id="${CSS.escape(fr.id)}"]`)?.scrollIntoView({ block: 'center', inline: 'center' });
+    else { wrap.scrollTop = 0; wrap.scrollLeft = (wrap.scrollWidth - wrap.clientWidth) / 2; }
+  });
+}
+
+let pan = null;
+$('#canvasWrap').addEventListener('mousedown', (e) => {
+  if (!(e.button === 1 || (e.button === 0 && document.body.classList.contains('space')))) return;
+  const wrap = $('#canvasWrap');
+  pan = { x: e.clientX, y: e.clientY, sl: wrap.scrollLeft, st: wrap.scrollTop };
+  document.body.classList.add('panning');
+  e.preventDefault(); e.stopPropagation();
+}, true);
+window.addEventListener('mousemove', (e) => {
+  if (!pan) return;
+  const wrap = $('#canvasWrap');
+  wrap.scrollLeft = pan.sl - (e.clientX - pan.x);
+  wrap.scrollTop = pan.st - (e.clientY - pan.y);
+});
+window.addEventListener('mouseup', () => { if (pan) { pan = null; document.body.classList.remove('panning'); } });
+window.addEventListener('keyup', (e) => { if (e.code === 'Space') document.body.classList.remove('space'); });
+window.addEventListener('blur', () => document.body.classList.remove('space'));
+$('#canvasWrap').addEventListener('wheel', (e) => {
+  if (!state.tpl || !(e.ctrlKey || e.metaKey)) return;
+  e.preventDefault();
+  zoomAt(state.zoom * Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY);
+}, { passive: false });
+
+// ------------------------------------------------------------------ smarta guider och mått
+
+function unionGeom(items) {
+  const gs = items.map(geom);
+  const x = Math.min(...gs.map((g) => g.x)), y = Math.min(...gs.map((g) => g.y));
+  return { x, y, w: Math.max(...gs.map((g) => g.x + g.w)) - x, h: Math.max(...gs.map((g) => g.y + g.h)) - y };
+}
+/** Linjer att fästa mot: kanter och mittlinjer på andra synliga objekt i samma ram, plus sidan. */
+function guideData(moving) {
+  const movingSet = new Set(moving.flatMap(subtree));
+  const onlyFrames = moving.every((m) => m.kind === 'frame');
+  const frames = new Set(moving.map(frameOf));
+  const showInv = $('#cInv').checked;
+  const others = state.items.filter((o) => !movingSet.has(o) && inFocus(o)
+    && (onlyFrames ? o.kind === 'frame' : frames.has(frameOf(o)))
+    && (showInv || o.kind === 'frame' || !o.view.bool('invisible')));
+  const ps = pageSize();
+  const boxes = [...others.map(geom), { x: 0, y: 0, w: ps.w, h: ps.h }];
+  const xs = [], ys = [];
+  for (const b of boxes) { xs.push(b.x, b.x + b.w / 2, b.x + b.w); ys.push(b.y, b.y + b.h / 2, b.y + b.h); }
+  const parent = moving[0].parent;
+  return { xs, ys, sibs: others.filter((o) => o.parent === parent).map(geom) };
+}
+function bestSnap(edges, cands, thr) {
+  let best = null;
+  for (const e of edges) for (const c of cands) {
+    const d = c - e;
+    if (Math.abs(d) <= thr && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, at: c };
+  }
+  return best;
+}
+/** Närmaste granne åt varje håll bland syskonen, och avståndet dit. */
+function gaps(b, sibs) {
+  let L = null, R = null, T = null, B = null;
+  for (const o of sibs) {
+    const vov = o.y < b.y + b.h && o.y + o.h > b.y, hov = o.x < b.x + b.w && o.x + o.w > b.x;
+    if (vov && o.x + o.w <= b.x && (!L || o.x + o.w > L.x + L.w)) L = o;
+    if (vov && o.x >= b.x + b.w && (!R || o.x < R.x)) R = o;
+    if (hov && o.y + o.h <= b.y && (!T || o.y + o.h > T.y + T.h)) T = o;
+    if (hov && o.y >= b.y + b.h && (!B || o.y < B.y)) B = o;
+  }
+  const midY = (o) => (Math.max(o.y, b.y) + Math.min(o.y + o.h, b.y + b.h)) / 2;
+  const midX = (o) => (Math.max(o.x, b.x) + Math.min(o.x + o.w, b.x + b.w)) / 2;
+  const out = [];
+  if (L) out.push({ h: true, a: L.x + L.w, b: b.x, at: midY(L) });
+  if (R) out.push({ h: true, a: b.x + b.w, b: R.x, at: midY(R) });
+  if (T) out.push({ h: false, a: T.y + T.h, b: b.y, at: midX(T) });
+  if (B) out.push({ h: false, a: b.y + b.h, b: B.y, at: midX(B) });
+  return out.filter((m) => m.b - m.a <= 120);
+}
+function drawGuides(guides, box, sibs) {
+  const page = $('#page'), z = state.zoom;
+  page.querySelectorAll('.guide, .measure').forEach((x) => x.remove());
+  for (const [o, at] of guides) {
+    const d = document.createElement('div');
+    d.className = 'guide ' + o;
+    d.style[o === 'v' ? 'left' : 'top'] = at * z + 'px';
+    page.appendChild(d);
+  }
+  if (!box || !sibs || !$('#cGuides').checked) return;
+  for (const m of gaps(box, sibs)) {
+    const d = document.createElement('div');
+    d.className = 'measure ' + (m.h ? 'h' : 'v');
+    if (m.h) Object.assign(d.style, { left: m.a * z + 'px', top: m.at * z + 'px', width: (m.b - m.a) * z + 'px' });
+    else Object.assign(d.style, { top: m.a * z + 'px', left: m.at * z + 'px', height: (m.b - m.a) * z + 'px' });
+    const l = document.createElement('span'); l.textContent = Math.round(m.b - m.a);
+    d.appendChild(l); page.appendChild(d);
+  }
+}
+/** Origo för koordinater som visas: ramens hörn i fokusläge, annars sidan. */
+function coordOrigin() {
+  const fr = focusFrame();
+  return fr ? { x: fr.view.int('x'), y: fr.view.int('y') } : { x: 0, y: 0 };
+}
+function showDragInfo(text, x, y) {
+  let el = $('#dragInfo');
+  if (!el) { el = document.createElement('div'); el.id = 'dragInfo'; $('#page').appendChild(el); }
+  el.textContent = text;
+  el.style.left = x * state.zoom + 'px';
+  el.style.top = Math.max(0, y * state.zoom - 20) + 'px';
+}
+
+// ------------------------------------------------------------------ noder: flytta, kopiera, ordning
+
+const viewOf = (node, kind) => new (kind === 'frame' ? FrameView : kind === 'window' ? WindowView : FieldView)(node, state.tpl.version);
+/** Flyttar en nod och allt under den, eftersom koordinaterna är absoluta på sidan. */
+function shiftNode(node, kind, dx, dy) {
+  const v = viewOf(node, kind);
+  v.set('x', v.int('x') + dx); v.set('y', v.int('y') + dy);
+  if (kind === 'frame') v.windows.forEach((w) => shiftNode(w.node, 'window', dx, dy));
+  if (kind === 'window') v.fields.forEach((f) => shiftNode(f.node, 'field', dx, dy));
+}
+function uniqueName(base, used) {
+  let n = base + '_kopia', i = 2;
+  while (used.has(n)) n = base + '_kopia' + i++;
+  used.add(n);
+  return n;
+}
+function selectIds(ids) {
+  ids = ids.filter((id) => state.byId.has(id));
+  state.sel = ids[0] ?? null; state.extra = ids.slice(1);
+  refreshSelection();
+}
+function appendChildNode(parent, node) {
+  const idx = parent.parts.flatMap((p, i) => (p.type === 'node' ? [i] : []));
+  if (!idx.length) { parent.parts.push({ type: 'ws', text: '\n' }, { type: 'node', node }); return; }
+  const last = idx.at(-1);
+  const ws = parent.parts[last - 1]?.type === 'ws' ? parent.parts[last - 1].text : '\n';
+  parent.parts.splice(last + 1, 0, { type: 'ws', text: ws }, { type: 'node', node });
+}
+/** Alt+dra: kopiorna läggs direkt efter originalen och flyttas dit musen släpptes. */
+function copyMoved(items, dx, dy) {
+  const groups = new Map(), ids = [];
+  for (const m of items) {
+    const pk = m.path.slice(0, -1).join('.');
+    if (!groups.has(pk)) groups.set(pk, []);
+    groups.get(pk).push(m);
+  }
+  for (const list of groups.values()) {
+    list.sort((a, b) => a.path.at(-1) - b.path.at(-1));
+    list.forEach((m, r) => ids.push(m.kind + ':' + [...m.path.slice(0, -1), m.path.at(-1) + r + 1].join('.')));
+  }
+  const used = new Map();
+  const namesOf = (m) => {
+    const pk = m.path.slice(0, -1).join('.');
+    if (!used.has(pk)) used.set(pk, new Set((m.parent ? m.parent.children : state.items.filter((x) => x.kind === 'frame')).map((x) => x.view.get('name'))));
+    return used.get(pk);
+  };
+  change(() => {
+    for (const m of items) {
+      const copy = duplicateNode(m.node);
+      shiftNode(copy, m.kind, dx, dy);
+      if (m.kind !== 'field') { const v = viewOf(copy, m.kind); v.set('name', uniqueName(v.get('name'), namesOf(m))); }
+    }
+  }, { structural: true });
+  selectIds(ids);
+}
+/** Lägg överst = sist i föräldern (ritas sist), underst = först. För skrollfönster är ordningen också utskriftsordningen. */
+function reorderNode(node, toEnd) {
+  const parent = state.parent.get(node);
+  removeNode(node);
+  const idx = parent.parts.flatMap((p, i) => (p.type === 'node' ? [i] : []));
+  if (!idx.length) { parent.parts.push({ type: 'ws', text: '\n' }, { type: 'node', node }); return; }
+  if (toEnd) {
+    const last = idx.at(-1);
+    const ws = parent.parts[last - 1]?.type === 'ws' ? parent.parts[last - 1].text : '\n';
+    parent.parts.splice(last + 1, 0, { type: 'ws', text: ws }, { type: 'node', node });
+  } else {
+    const first = idx[0];
+    const ws = parent.parts[first - 1]?.type === 'ws' ? parent.parts[first - 1].text : '\n';
+    parent.parts.splice(first, 0, { type: 'node', node }, { type: 'ws', text: ws });
+  }
+}
+function reorderSel(toEnd) {
+  const it = state.byId.get(state.sel);
+  if (!it) return;
+  if (state.extra.length) return toast('Ändra ordningen på ett objekt i taget.');
+  if (preview()) return toast('Förhandsvisningen är skrivskyddad. Stäng den för att redigera.');
+  const sibs = it.parent ? it.parent.children : state.items.filter((x) => x.kind === 'frame');
+  const i = sibs.indexOf(it), j = toEnd ? sibs.length - 1 : 0;
+  if (i === j) return toast(toEnd ? 'Ligger redan överst.' : 'Ligger redan underst.');
+  const scroll = it.kind === 'window' && [1, 2].includes(it.view.int('scrollType'));
+  change(() => reorderNode(it.node, toEnd), { structural: true });
+  select(it.kind + ':' + [...it.path.slice(0, -1), j].join('.'));
+  if (scroll) toast('Ordningen styr också i vilken ordning skrollfönstren skrivs ut.');
+}
+
+// ------------------------------------------------------------------ kopiera och klistra in objekt
+
+const CLIP_PREFIX = 'rtpl-editor-objekt:1 ';
+/** Identifierar mallen som öppnades (inte flikens nummer), så att kopia och original kan kännas igen. */
+function docId() {
+  let h = 5381;
+  for (let i = 0; i < state.original.length; i++) h = ((h << 5) + h + state.original.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36) + ':' + state.original.length;
+}
+let objClip = null, pasteRun = null;
+function clipPayload() {
+  const items = topSelection();
+  if (!items.length) return null;
+  const kind = items[0].kind;
+  if (items.some((i) => i.kind !== kind)) { toast('Kopiera objekt av samma slag åt gången.'); return null; }
+  return {
+    kind, version: state.tpl.version, stamp: Date.now(), doc: docId(), parent: items[0].parent?.id ?? '',
+    items: items.map((i) => {
+      const o = i.parent ? { x: i.parent.view.int('x'), y: i.parent.view.int('y') } : { x: 0, y: 0 };
+      return { text: serialize(i.node), rx: i.view.int('x') - o.x, ry: i.view.int('y') - o.y };
+    }),
+  };
+}
+function copySel(cut = false) {
+  if (cut && preview()) { toast('Förhandsvisningen är skrivskyddad. Stäng den för att redigera.'); return null; }
+  const p = clipPayload();
+  if (!p) return null;
+  objClip = p; pasteRun = null;
+  navigator.clipboard?.writeText(CLIP_PREFIX + JSON.stringify(p)).catch(() => {});
+  const n = p.items.length;
+  if (cut) deleteSel(); else toast(`${n} ${n === 1 ? 'objekt kopierat' : 'objekt kopierade'}. Klistra in med Ctrl+V, även i en annan mall.`);
+  return p;
+}
+/** Fält i v26 har två värden till ([10] utfyllnadstecken, [11] fyll till höger). Ramens [0] är versionen. */
+function convertVersion(node, kind, from, to) {
+  if (kind === 'frame') { const v0 = structure(node).values[0]; if (v0?.kind === 'text') v0.part.raw = String(to); }
+  if (kind !== 'field') { for (const c of structure(node).children) convertVersion(c, kind === 'frame' ? 'window' : 'field', from, to); return; }
+  if ((from >= 26) === (to >= 26)) return;
+  const vals = structure(node).values;
+  if (from >= 26) {
+    for (const i of [11, 10]) {
+      const k = node.parts.indexOf(vals[i].part);
+      node.parts.splice(k, node.parts[k + 1]?.type === 'comma' ? 2 : 1);
+    }
+  } else {
+    const k = node.parts.indexOf(vals[10].part);
+    node.parts.splice(k, 0, { type: 'text', raw: ' ' }, { type: 'comma' }, { type: 'text', raw: '0' }, { type: 'comma' });
+  }
+}
+function pasteObjects(p) {
+  if (!p) return;
+  if (!state.tpl) return toast('Öppna en mall först.');
+  if (preview()) return toast('Förhandsvisningen är skrivskyddad. Stäng den för att redigera.');
+  const cur = state.byId.get(state.sel);
+  let parent = null;
+  if (p.kind === 'field') {
+    parent = cur?.kind === 'window' ? cur : cur?.kind === 'field' ? cur.parent : null;
+    if (!parent) return toast('Markera ett fönster, eller ett fält i det, att klistra in fälten i.');
+  } else if (p.kind === 'window') {
+    parent = cur ? frameOf(cur) : focusFrame();
+    if (!parent) return toast('Markera en ram att klistra in fönstren i.');
+  } else if (state.tpl.kind !== 'report') return toast('En överlagrad mall har bara en ram. Klistra in fönster i den i stället.');
+  const parentNode = parent ? parent.node : state.tpl.copies[state.copy].node;
+  const origin = parent ? { x: parent.view.int('x'), y: parent.view.int('y') } : { x: 0, y: 0 };
+  // Klistrar man in där originalen ligger hamnar kopian förskjuten, och lite till för varje ny inklistring.
+  const key = `${p.stamp}|${docId()}|${parent?.id ?? ''}`;
+  const samePlace = p.doc === docId() && (parent?.id ?? '') === p.parent;
+  pasteRun = pasteRun?.key === key ? { key, n: pasteRun.n + 1 } : { key, n: samePlace ? 1 : 0 };
+  const off = 12 * pasteRun.n;
+  const existing = parent ? parent.children : state.items.filter((x) => x.kind === 'frame');
+  const names = new Set(existing.map((x) => x.view.get('name')));
+  const base = parent ? parent.path : [];
+  const ids = p.items.map((_, i) => p.kind + ':' + [...base, existing.length + i].join('.'));
+  change(() => {
+    for (const item of p.items) {
+      const node = structure(parse(item.text)).children[0];
+      if (!node) throw new Error('Urklippet innehåller ingen mallnod.');
+      convertVersion(node, p.kind, p.version, state.tpl.version);
+      const v = viewOf(node, p.kind);
+      shiftNode(node, p.kind, origin.x + item.rx + off - v.int('x'), origin.y + item.ry + off - v.int('y'));
+      if (p.kind !== 'field' && names.has(v.get('name'))) v.set('name', uniqueName(v.get('name'), names));
+      else names.add(v.get('name'));
+      appendChildNode(parentNode, node);
+    }
+  }, { structural: true });
+  selectIds(ids);
+  if (p.version !== state.tpl.version) toast(`Inklistrat och omräknat från version ${p.version} till ${state.tpl.version}.`);
+}
+const typingNow = () => /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || String(window.getSelection()) !== '';
+document.addEventListener('copy', (e) => {
+  if (typingNow() || !state.tpl || !state.sel) return;
+  const p = copySel();
+  if (!p) return;
+  e.clipboardData.setData('text/plain', CLIP_PREFIX + JSON.stringify(p));
+  e.preventDefault();
+});
+document.addEventListener('cut', (e) => {
+  if (typingNow() || !state.tpl || !state.sel) return;
+  if (preview()) return toast('Förhandsvisningen är skrivskyddad. Stäng den för att redigera.');
+  const p = clipPayload();
+  if (!p) return;
+  objClip = p; pasteRun = null;
+  e.clipboardData.setData('text/plain', CLIP_PREFIX + JSON.stringify(p));
+  e.preventDefault();
+  deleteSel();
+});
+
+// ------------------------------------------------------------------ tangentbordsnavigering
+
+function stepSel(d) {
+  const it = state.byId.get(state.sel), fr = focusFrame();
+  const list = it ? (it.parent ? it.parent.children : state.items.filter((x) => x.kind === 'frame' && inFocus(x)))
+    : fr ? fr.children : state.items.filter((x) => x.kind === 'frame');
+  if (!list.length) return;
+  const i = it ? list.indexOf(it) : -1;
+  select(list[(i + d + list.length) % list.length].id, true);
+}
+function focusName() {
+  const it = state.byId.get(state.sel);
+  if (!it || state.extra.length) return;
+  const key = it.kind === 'field' && it.view.isFixedText ? 'prompt' : 'name';
+  const el = $(`#props [data-k="${key}"]`);
+  if (el) { el.focus(); el.select?.(); }
+}
+$('#props').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && /INPUT|SELECT/.test(e.target.tagName)) { e.target.blur(); e.stopPropagation(); }
+});
+
+// ------------------------------------------------------------------ högerklicksmeny
+
+function hideCtx() { $('#ctx').classList.remove('open'); }
+function openCtx(e) {
+  if (!state.tpl) return;
+  e.preventDefault();
+  const el = e.target.closest('[data-id]');
+  if (el && !isSelected(el.dataset.id)) select(el.dataset.id);
+  const it = state.byId.get(state.sel), n = topSelection().length, one = !!it && !state.extra.length;
+  const fr = it ? frameOf(it) : null;
+  const entries = [
+    ['Duplicera', 'Ctrl+D', duplicateSel, one],
+    ['Kopiera', 'Ctrl+C', () => copySel(), n > 0],
+    ['Klipp ut', 'Ctrl+X', () => copySel(true), n > 0],
+    ['Klistra in', 'Ctrl+V', () => pasteObjects(objClip), !!objClip],
+    ['Ta bort', 'Delete', deleteSel, n > 0],
+    '-',
+    ['Lägg överst', 'Ctrl+Shift+↑', () => reorderSel(true), one],
+    ['Lägg underst', 'Ctrl+Shift+↓', () => reorderSel(false), one],
+    '-',
+    ['Byt namn', 'F2', focusName, one],
+    ['Markera alla på samma nivå', 'Ctrl+A', selectSiblings, true],
+    state.focus ? ['Lämna ramen', 'Esc', exitFocus, true] : ['Redigera bara ramen', 'dubbelklick', () => enterFocus(fr.id), !!fr],
+    '-',
+    ['Anpassa sidan', 'Ctrl+0', fitPage, true],
+  ];
+  const box = $('#ctx');
+  box.replaceChildren(...entries.map((x) => {
+    if (x === '-') return document.createElement('hr');
+    const [label, kb, fn, on] = x;
+    const b = document.createElement('button');
+    b.innerHTML = `${esc(label)}<span class="kb">${esc(kb)}</span>`;
+    b.disabled = !on;
+    b.onclick = () => { hideCtx(); fn(); };
+    return b;
+  }));
+  box.classList.add('open');
+  const w = box.offsetWidth, h = box.offsetHeight;
+  box.style.left = Math.min(e.clientX, innerWidth - w - 4) + 'px';
+  box.style.top = Math.min(e.clientY, innerHeight - h - 4) + 'px';
+}
+$('#page').addEventListener('contextmenu', openCtx);
+$('#tree').addEventListener('contextmenu', openCtx);
+document.addEventListener('mousedown', (e) => { if (!e.target.closest('#ctx')) hideCtx(); });
+$('#canvasWrap').addEventListener('scroll', () => { hideCtx(); drawRulers(); });
+window.addEventListener('resize', () => drawRulers());
+
+// ------------------------------------------------------------------ linjaler
+
+let mouseAt = null;
+$('#canvasWrap').addEventListener('mousemove', (e) => { mouseAt = { x: e.clientX, y: e.clientY }; drawRulers(); });
+$('#canvasWrap').addEventListener('mouseleave', () => { mouseAt = null; drawRulers(); });
+$('#cRulers').onchange = () => drawRulers();
+function drawRulers() {
+  const on = $('#cRulers').checked && !!state.tpl;
+  document.body.classList.toggle('rulers', on);
+  if (!on) return;
+  const stage = $('#stage'), page = $('#page');
+  const sr = stage.getBoundingClientRect(), pr = page.getBoundingClientRect();
+  const z = state.zoom, dpr = window.devicePixelRatio || 1, R = 18;
+  const css = getComputedStyle(document.documentElement);
+  const muted = css.getPropertyValue('--muted').trim() || '#777', line = css.getPropertyValue('--line2').trim() || '#ccc';
+  const o = coordOrigin();
+  const sel = selection().length ? unionGeom(selection()) : null;
+  // Minsta streck minst 5 px isär, siffror minst 45 px isär.
+  const STEPS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
+  const minor = STEPS.find((s) => s * z >= 5) ?? 1000, label = STEPS.find((s) => s * z >= 45) ?? 1000;
+  for (const horiz of [true, false]) {
+    const cv = horiz ? $('#rulerTop') : $('#rulerLeft');
+    const len = Math.max(0, horiz ? sr.width - R : sr.height - R);
+    const W = horiz ? len : R, H = horiz ? R : len;
+    cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    const c = cv.getContext('2d');
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, W, H);
+    // Pixelposition längs linjalen för en koordinat i pt, relativt origo.
+    const base = (horiz ? pr.left - sr.left : pr.top - sr.top) - R + (horiz ? o.x : o.y) * z;
+    const at = (pt) => base + pt * z;
+    if (sel) {
+      c.fillStyle = 'rgba(47,111,214,.16)';
+      const a = at(horiz ? sel.x - o.x : sel.y - o.y), b = (horiz ? sel.w : sel.h) * z;
+      if (horiz) c.fillRect(a, 0, b, R); else c.fillRect(0, a, R, b);
+    }
+    c.strokeStyle = line; c.fillStyle = muted; c.font = '9px "Segoe UI", sans-serif'; c.lineWidth = 1;
+    const from = Math.floor(-base / z / minor) * minor, to = (len - base) / z;
+    c.beginPath();
+    for (let pt = from; pt <= to; pt += minor) {
+      const p = Math.round(at(pt)) + 0.5;
+      const t = pt % label === 0 ? R : pt % (minor * 5) === 0 ? 7 : 4;
+      if (horiz) { c.moveTo(p, R); c.lineTo(p, R - t); } else { c.moveTo(R, p); c.lineTo(R - t, p); }
+    }
+    c.stroke();
+    for (let pt = Math.ceil(from / label) * label; pt <= to; pt += label) {
+      const p = at(pt);
+      if (horiz) c.fillText(String(pt), p + 3, 9);
+      else { c.save(); c.translate(9, p + 3); c.rotate(-Math.PI / 2); c.textAlign = 'right'; c.fillText(String(pt), 0, 0); c.restore(); }
+    }
+    if (mouseAt) {
+      const p = horiz ? mouseAt.x - sr.left - R : mouseAt.y - sr.top - R;
+      c.strokeStyle = '#e0339c'; c.beginPath();
+      if (horiz) { c.moveTo(p + 0.5, 0); c.lineTo(p + 0.5, R); } else { c.moveTo(0, p + 0.5); c.lineTo(R, p + 0.5); }
+      c.stroke();
+    }
+  }
+}
+
+// ------------------------------------------------------------------ kortkommandon
+
+const SHORTCUTS = [
+  ['Markera', [['Klick', 'Markera'], ['Ctrl+klick, Shift+klick', 'Lägg till eller ta bort'], ['Dra på tom yta', 'Markera allt inom rutan'],
+    ['Ctrl+A', 'Alla på samma nivå'], ['Tab, Shift+Tab', 'Nästa eller föregående objekt'], ['Esc', 'Avmarkera, sedan lämna ramen']]],
+  ['Flytta och ändra', [['Dra', 'Flytta, fäster mot andra objekt'], ['Shift+dra', 'Bara vågrätt eller lodrätt'], ['Alt+dra', 'Dra ut en kopia'],
+    ['Ctrl under draget', 'Dra fritt utan att fästa'], ['Pilar, Shift+pilar', 'Flytta 1 eller 10 pt'], ['Handtaget nere till höger', 'Ändra storlek'],
+    ['F2, Enter', 'Byt namn eller text'], ['Ctrl+Shift+↑, ↓', 'Lägg överst eller underst']]],
+  ['Redigera', [['Ctrl+Z, Ctrl+Y', 'Ångra, gör om'], ['Ctrl+C, X, V', 'Kopiera, klipp ut, klistra in, även mellan mallar'], ['Ctrl+D', 'Duplicera'],
+    ['Delete', 'Ta bort'], ['Högerklick', 'Meny för det markerade'], ['Dubbelklick på en ram', 'Redigera bara den ramen']]],
+  ['Visa', [['Mellanslag+dra, mittenknappen', 'Panorera'], ['Ctrl+hjul', 'Zooma mot markören'], ['Ctrl+0', 'Anpassa sidan'], ['Ctrl+1', '100 %'],
+    ['Ctrl++, Ctrl+-', 'Zooma in eller ut'], ['?', 'Den här listan']]],
+  ['Arkiv', [['Ctrl+S', 'Spara projekt'], ['Ctrl+V', 'Öppna en mall från urklipp']]],
+];
+function openKeys() {
+  $('#keysBody').innerHTML = SHORTCUTS.map(([h, rows]) => `<h3>${esc(h)}</h3>` + rows.map(([k, d]) => `<div><span>${esc(d)}</span><kbd>${esc(k)}</kbd></div>`).join('')).join('');
+  openModal('#mKeys');
+}
+$('#bKeys').onclick = openKeys;
+
+// Felsökning och test: öppna sidan med #debug för att nå editorns tillstånd från konsolen.
+if (location.hash === '#debug') window.rtpl = { state, select, copySel, pasteObjects, hideCtx, closeModals };
+
+</script>
+</body>
+</html>

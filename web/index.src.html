@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<title>rtpl-editor – Jeeves rapportmallar</title>
+<!-- Genererad av web/build.mjs från src/*.ts + web/app.js. Redigera inte denna fil direkt. -->
+<style>
+  :root {
+    --bg: #f1f0ed; --panel: #fff; --line: #e3e1dc; --line2: #cfccc5; --text: #1f1e1c; --muted: #6f6d67; --faint: #9a978f;
+    --accent: #2f6fd6; --accent-soft: #e8effb; --accent-text: #1d4f9e; --warn: #a86400; --warn-soft: #fbf0dc; --danger: #b8322a;
+    --frame: #a3a097; --window: #7d9bd3; --field: #1f1e1c; --sel: #ff7a00; --hover: rgba(0,0,0,.045); --on: rgba(0,0,0,.07);
+    --r: 6px;
+    font: 13px/1.4 "Segoe UI", system-ui, sans-serif; color: var(--text);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: grid; grid-template-rows: auto 1fr auto; background: var(--bg); }
+  button, select, input { font: inherit; color: inherit; }
+  button { border: 1px solid var(--line2); background: var(--panel); border-radius: var(--r); padding: 3px 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+  button:hover { background: #f6f5f2; }
+  button.primary { background: var(--text); border-color: var(--text); color: #fff; }
+  button.primary:hover { background: #3a3936; }
+  button.ghost { border-color: transparent; background: none; color: var(--muted); padding: 4px 6px; }
+  button.ghost:hover { background: var(--hover); color: var(--text); }
+  button:disabled, button.ghost:disabled { opacity: .35; cursor: default; background: none; }
+  svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; flex: none; }
+  .spacer { flex: 1; }
+  .muted { color: var(--muted); }
+  kbd { font: 11px Consolas, monospace; border: 1px solid var(--line2); border-radius: 3px; padding: 0 3px; background: #fafafa; }
+
+  /* översta raden */
+  header { display: flex; gap: 6px; align-items: center; padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--line); min-width: 0; }
+  header h1 { font-size: 14px; margin: 0 6px 0 2px; font-weight: 600; }
+  #docTabs { display: flex; gap: 2px; min-width: 0; overflow-x: auto; }
+  #docTabs button { border-color: transparent; background: none; color: var(--muted); padding: 4px 10px; }
+  #docTabs button:hover { background: var(--hover); }
+  #docTabs button.on { background: var(--on); color: var(--text); font-weight: 600; }
+  #docTabs .kind { color: var(--faint); font-weight: 400; margin-right: 2px; }
+  .seg { display: inline-flex; border: 1px solid var(--line2); border-radius: var(--r); overflow: hidden; flex: none; }
+  .seg button { border: 0; border-radius: 0; background: var(--panel); color: var(--muted); padding: 3px 10px; }
+  .seg button + button { border-left: 1px solid var(--line2); }
+  .seg button.on { background: var(--on); color: var(--text); font-weight: 600; }
+  .pill { font-size: 11.5px; padding: 2px 9px; border-radius: 999px; background: var(--on); color: var(--muted); white-space: nowrap; }
+  .pill.dirty { background: var(--warn-soft); color: var(--warn); }
+
+  /* menyer */
+  .menu { position: relative; flex: none; }
+  .menu > .list { position: absolute; right: 0; top: calc(100% + 4px); min-width: 210px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.12); padding: 4px; z-index: 40; display: none; }
+  .menu.left > .list { left: 0; right: auto; }
+  .menu.open > .list { display: block; }
+  .list button, .list label, .list .item { display: flex; width: 100%; border: 0; background: none; border-radius: 4px; padding: 5px 8px; gap: 8px; align-items: center; cursor: pointer; text-align: left; }
+  .list button:hover, .list label:hover { background: var(--hover); }
+  .list .kb { margin-left: auto; color: var(--faint); font-size: 11px; }
+  .list hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
+  .list .item { cursor: default; color: var(--muted); }
+  .list select, .list input[type=number] { margin-left: auto; padding: 1px 4px; border: 1px solid var(--line2); border-radius: 4px; }
+
+  main { display: grid; grid-template-columns: 260px minmax(0, 1fr) 300px; min-height: 0; }
+  aside { background: var(--panel); min-height: 0; display: flex; flex-direction: column; }
+  aside.left { border-right: 1px solid var(--line); }
+  aside.right { border-left: 1px solid var(--line); overflow: auto; }
+
+  /* vänsterpanel */
+  .ltabs { padding: 8px 10px 6px; }
+  .ltabs .seg { width: 100%; }
+  .ltabs .seg button { flex: 1; justify-content: center; }
+  .lbox { padding: 0 10px 6px; display: flex; gap: 6px; align-items: center; }
+  .searchbox { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line2); border-radius: var(--r); padding: 3px 7px; flex: 1; min-width: 0; background: var(--panel); }
+  .searchbox input { border: 0; outline: 0; flex: 1; min-width: 0; padding: 0; background: none; }
+  .searchbox svg { color: var(--faint); }
+  #selCopy { border: 1px solid var(--line2); border-radius: var(--r); padding: 2px 4px; width: 100%; }
+  #tree { flex: 1; overflow: auto; padding: 2px 6px 8px; font-size: 12.5px; }
+  #tree div { padding: 2px 6px; white-space: nowrap; cursor: pointer; overflow: hidden; text-overflow: ellipsis; border-radius: 4px; display: flex; align-items: center; gap: 5px; }
+  #tree div:hover { background: var(--hover); }
+  #tree div.sel { background: var(--accent-soft); color: var(--accent-text); }
+  #tree svg.i { width: 14px; height: 14px; color: var(--faint); }
+  #tree div.sel svg.i { color: var(--accent); }
+  #tree .k-frame { font-weight: 600; margin-top: 4px; }
+  #tree .k-window { padding-left: 16px; }
+  #tree .k-field { padding-left: 30px; }
+  #tree .inv { opacity: .5; }
+  #tree .tag { color: var(--faint); overflow: hidden; text-overflow: ellipsis; }
+  #warnPane { flex: 1; overflow: auto; padding: 4px 12px; font-size: 12.5px; }
+  #warnings div { padding: 5px 0; border-bottom: 1px solid var(--line); color: var(--warn); }
+  #warnCount { font-size: 11px; background: var(--warn-soft); color: var(--warn); border-radius: 999px; padding: 0 6px; margin-left: 4px; }
+  #warnCount:empty { display: none; }
+  #info { padding: 8px 12px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--muted); }
+  #crumb { margin: 0 10px 6px; padding: 5px 8px; border-radius: var(--r); background: var(--accent-soft); color: var(--accent-text); font-size: 12px; display: flex; gap: 6px; align-items: center; }
+  #crumb button { margin-left: auto; padding: 1px 7px; font-size: 12px; }
+
+  /* yta */
+  #canvasWrap { overflow: auto; min-height: 0; position: relative; }
+  #ctool { position: sticky; top: 8px; z-index: 30; margin: 8px 12px 0; display: flex; gap: 2px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 3px 6px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+  #ctool #zoom { border: 0; background: none; padding: 2px; }
+  #ctool .rows { display: none; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
+  body.preview #ctool .rows { display: inline-flex; }
+  #ctool .rows input { width: 46px; border: 1px solid var(--line2); border-radius: 4px; padding: 1px 4px; }
+  #empty { max-width: 640px; margin: 32px auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 22px 24px; }
+  #empty h2 { margin-top: 0; font-size: 17px; font-weight: 600; }
+  #empty textarea, .modal textarea { width: 100%; height: 240px; font: 12px/1.35 Consolas, monospace; border: 1px solid var(--line2); border-radius: var(--r); padding: 8px; }
+  #recent table td { padding: 6px 0; border-top: 1px solid var(--line); }
+  #page { position: relative; margin: 20px auto 40px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 0 0 1px rgba(0,0,0,.04); }
+  #page.grid { background-image: linear-gradient(#eef0f4 1px, transparent 1px), linear-gradient(90deg, #eef0f4 1px, transparent 1px); }
+  .it { position: absolute; }
+  .it.frame { border: 1px dotted var(--frame); }
+  .it.window { border: 1px dashed var(--window); }
+  .it.window > .lbl, .it.frame > .lbl { position: absolute; top: -13px; left: -1px; font: 9px/12px "Segoe UI", sans-serif; color: var(--window); white-space: nowrap; pointer-events: none; display: none; }
+  .it.frame > .lbl { color: var(--frame); }
+  #page.labels .it > .lbl, .it.sel > .lbl { display: block; }
+  .it.field { white-space: pre; overflow: visible; line-height: 1.15; cursor: default; }
+  .it.field.data { background: rgba(47,111,214,.07); color: #173f86; }
+  .it.field.fixed { color: var(--field); }
+  .it.field.bmp { background: repeating-linear-gradient(45deg,#f2f2f2,#f2f2f2 4px,#e4e4e4 4px,#e4e4e4 8px); color: var(--muted); font-size: 9px !important; }
+  .it.inv { opacity: .35; }
+  #page.hideInv .it.inv { display: none; }
+  .it.sel { outline: 2px solid var(--sel); outline-offset: 0; z-index: 5; }
+  .it.overlay { pointer-events: none; opacity: .45; filter: grayscale(1); }
+  .it.sel.multi { outline: 1px solid var(--sel); }
+  .it.sel.primary { outline-width: 3px; }
+  .band { position: absolute; border: 1px dashed var(--accent); background: rgba(47,111,214,.08); z-index: 20; pointer-events: none; }
+  #page.preview .it.frame, #page.preview .it.window { border-color: transparent; }
+  #page.preview .it > .lbl { display: none !important; }
+  #page.preview .it.field.data { background: none; color: inherit; }
+  #page.preview .it.inv { display: none; }
+  #page.preview .it.overlay { opacity: 1; filter: none; }
+  .it.ghost { pointer-events: none; }
+  .it.frame.dim { opacity: .25; pointer-events: none; }
+  .it.frame.focus { outline: 1px solid var(--accent); outline-offset: 2px; }
+  .handle { position: absolute; right: -5px; bottom: -5px; width: 9px; height: 9px; background: var(--sel); border: 1px solid #fff; cursor: nwse-resize; z-index: 6; }
+
+  /* inspektor */
+  .props { padding: 12px 14px 18px; }
+  .props .head { display: flex; align-items: center; gap: 8px; }
+  .props .head svg.i { width: 18px; height: 18px; color: var(--faint); }
+  .props .head b { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .props .sub { color: var(--muted); font-size: 12px; margin: 2px 0 4px; }
+  .props .sec { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .props .sec > .t { font-size: 11.5px; color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; }
+  .props table { width: 100%; border-collapse: collapse; }
+  .props td { padding: 2px 0; vertical-align: middle; }
+  .props td.l { color: var(--muted); width: 46%; padding-right: 8px; font-size: 12px; }
+  .props input[type=text], .props input[type=number], .props select { width: 100%; padding: 3px 6px; border: 1px solid var(--line2); border-radius: 4px; background: var(--panel); }
+  .props .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .props .grid label { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line2); border-radius: 4px; padding: 0 0 0 7px; }
+  .props .grid label span { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+  .props .grid input { border: 0 !important; padding: 3px 6px 3px 0 !important; min-width: 0; text-align: right; }
+  .props .checks label { display: flex; align-items: center; gap: 7px; padding: 2px 0; cursor: pointer; }
+  .props .tools { display: flex; gap: 6px; margin-top: 6px; }
+  .props .tog { display: inline-flex; border: 1px solid var(--line2); border-radius: 4px; overflow: hidden; }
+  .props .tog label { padding: 3px 8px; cursor: pointer; color: var(--muted); display: inline-flex; }
+  .props .tog label + label { border-left: 1px solid var(--line2); }
+  .props .tog input { display: none; }
+  .props .tog label:has(input:checked) { background: var(--on); color: var(--text); }
+  .props .changed { box-shadow: inset 3px 0 0 var(--warn); }
+  .props .grid label:has(.changed), .props .checks label:has(.changed) { box-shadow: inset 3px 0 0 var(--warn); }
+  .props .hint { color: var(--muted); font-size: 11.5px; }
+  .props details > summary { cursor: pointer; font-size: 11.5px; color: var(--muted); list-style: none; display: flex; justify-content: space-between; }
+  .props details > summary::after { content: "›"; transition: transform .15s; }
+  .props details[open] > summary::after { transform: rotate(90deg); }
+  .props details > table { margin-top: 6px; }
+  .props .alignbar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 4px 0; }
+  .props .alignbar button { justify-content: center; padding: 3px 4px; font-size: 12px; }
+
+  /* statusrad */
+  footer { display: flex; gap: 18px; align-items: center; padding: 3px 12px; background: var(--panel); border-top: 1px solid var(--line); color: var(--muted); font-size: 11.5px; }
+
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.3); display: none; align-items: center; justify-content: center; z-index: 50; }
+  .modal.open { display: flex; }
+  .modal > div { background: var(--panel); border-radius: 10px; padding: 18px 20px; width: min(760px, 92vw); max-height: 90vh; overflow: auto; box-shadow: 0 16px 48px rgba(0,0,0,.2); }
+  .modal h2 { margin: 0 0 10px; font-size: 16px; font-weight: 600; }
+  .modal .row { display: flex; gap: 8px; margin-top: 12px; justify-content: flex-end; align-items: center; }
+  .modal .grid2 { display: grid; grid-template-columns: 120px 1fr; gap: 6px 10px; align-items: center; margin-bottom: 8px; }
+  .modal input[type=text] { border: 1px solid var(--line2); border-radius: 4px; padding: 4px 6px; }
+  #toast { position: fixed; bottom: 36px; left: 50%; transform: translateX(-50%); background: #222; color: #fff; padding: 6px 14px; border-radius: var(--r); opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 60; }
+  #toast.show { opacity: .92; }
+  /* linjaler, panorering, guider, högerklick */
+  #stage { position: relative; min-height: 0; min-width: 0; }
+  #stage #canvasWrap { position: absolute; inset: 0; }
+  body.rulers #stage #canvasWrap { top: 18px; left: 18px; }
+  #rulerTop, #rulerLeft, #rulerCorner { position: absolute; display: none; background: var(--panel); }
+  body.rulers #rulerTop { display: block; left: 18px; top: 0; height: 18px; border-bottom: 1px solid var(--line); }
+  body.rulers #rulerLeft { display: block; top: 18px; left: 0; width: 18px; border-right: 1px solid var(--line); }
+  body.rulers #rulerCorner { display: block; left: 0; top: 0; width: 18px; height: 18px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  body.space #canvasWrap, body.space #canvasWrap * { cursor: grab !important; }
+  body.panning, body.panning * { cursor: grabbing !important; user-select: none; }
+  body.copying, body.copying * { cursor: copy !important; }
+  .guide { position: absolute; z-index: 30; pointer-events: none; background: #e0339c; }
+  .guide.v { top: 0; bottom: 0; width: 1px; }
+  .guide.h { left: 0; right: 0; height: 1px; }
+  .measure { position: absolute; z-index: 30; pointer-events: none; border: 0 dashed #e0339c; }
+  .measure.h { height: 0; border-top-width: 1px; }
+  .measure.v { width: 0; border-left-width: 1px; }
+  .measure span { position: absolute; font: 10px/14px "Segoe UI", sans-serif; background: #e0339c; color: #fff; padding: 0 4px; border-radius: 3px; white-space: nowrap; }
+  .measure.h span { left: 50%; top: 2px; transform: translateX(-50%); }
+  .measure.v span { top: 50%; left: 3px; transform: translateY(-50%); }
+  #dragInfo { position: absolute; z-index: 31; pointer-events: none; font: 11px/16px "Segoe UI", sans-serif; background: #1f1e1c; color: #fff; padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
+  .it.ghostcopy { opacity: .6; pointer-events: none; }
+  #ctx { position: fixed; z-index: 70; min-width: 230px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.14); padding: 4px; display: none; }
+  #ctx.open { display: block; }
+  #ctx button:disabled { opacity: .4; cursor: default; background: none; }
+  .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 28px; }
+  .keys h3 { grid-column: 1 / -1; font-size: 12px; color: var(--muted); font-weight: 600; margin: 10px 0 0; }
+  .keys div { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+  .keys kbd { white-space: nowrap; }
+</style>
+</head>
+<body>
+<header>
+  <h1>rtpl-editor</h1>
+  <div class="menu left" id="mnuOpen"><button><span data-i="file"></span>Öppna<span data-i="down"></span></button>
+    <div class="list">
+      <button id="bOpen"><span data-i="paste"></span>Klistra in mall…<span class="kb">Ctrl+V</span></button>
+      <button id="bFile"><span data-i="file"></span>Öppna fil…</button>
+      <hr><button id="bOverlay"><span data-i="layers"></span>Lägg till överlagring…</button>
+    </div></div>
+  <input type="file" id="fileIn" accept=".rtpl,.txt" hidden>
+  <span class="sep"></span>
+  <div id="docTabs"></div>
+  <div class="spacer"></div>
+  <input type="checkbox" id="cPreview" hidden>
+  <div class="seg" id="modeSeg"><button data-mode="design" class="on">Design</button><button data-mode="preview">Förhandsvisning</button></div>
+  <span id="status" class="pill">Ingen mall</span>
+  <div class="menu" id="mnuProj"><button><span data-i="folder"></span>Projekt<span data-i="down"></span></button>
+    <div class="list">
+      <button id="bProjQuick"><span data-i="save"></span>Spara projekt<span class="kb">Ctrl+S</span></button>
+      <button id="bProj"><span data-i="folder"></span>Alla projekt…</button>
+    </div></div>
+  <div class="menu" id="mnuSave"><button class="primary">Spara<span data-i="down"></span></button>
+    <div class="list">
+      <button id="bSql"><span data-i="db"></span>SQL för databasen…</button>
+      <button id="bCopy"><span data-i="copy"></span>Kopiera mall</button>
+      <button id="bSave"><span data-i="download"></span>Ladda ner .rtpl</button>
+    </div></div>
+</header>
+<main>
+  <aside class="left">
+    <div class="ltabs"><div class="seg"><button data-pane="tree" class="on">Struktur</button><button data-pane="warn">Varningar<span id="warnCount"></span></button></div></div>
+    <div id="treePane" style="display:flex;flex-direction:column;min-height:0;flex:1">
+      <div class="lbox"><label class="searchbox"><span data-i="search"></span><input type="text" id="search" placeholder="Sök term, tabell, text"></label></div>
+      <div class="lbox"><select id="selCopy" title="Kopia"></select></div>
+      <div id="crumb" hidden><span data-i="frame"></span><b id="crumbName"></b><button id="bCrumbExit" title="Lämna ramen (Esc)">Lämna</button></div>
+      <div id="tree"></div>
+    </div>
+    <div id="warnPane" hidden><div id="warnings" class="muted">–</div></div>
+    <div id="info" class="muted">–</div>
+  </aside>
+  <div id="stage"><canvas id="rulerTop"></canvas><canvas id="rulerLeft"></canvas><div id="rulerCorner"></div>
+  <div id="canvasWrap">
+    <div id="ctool" hidden>
+      <button class="ghost" id="bUndo" title="Ångra (Ctrl+Z)"><span data-i="undo"></span></button>
+      <button class="ghost" id="bRedo" title="Gör om (Ctrl+Y)"><span data-i="redo"></span></button>
+      <span class="sep"></span>
+      <button class="ghost" data-align="left" title="Justera vänster"><span data-i="al-left"></span></button>
+      <button class="ghost" data-align="hcenter" title="Centrera vågrätt"><span data-i="al-hc"></span></button>
+      <button class="ghost" data-align="right" title="Justera höger"><span data-i="al-right"></span></button>
+      <button class="ghost" data-align="top" title="Justera topp"><span data-i="al-top"></span></button>
+      <button class="ghost" data-align="vcenter" title="Centrera lodrätt"><span data-i="al-vc"></span></button>
+      <button class="ghost" data-align="bottom" title="Justera botten"><span data-i="al-bottom"></span></button>
+      <button class="ghost" data-align="distH" title="Fördela vågrätt (minst tre)"><span data-i="dist-h"></span></button>
+      <button class="ghost" data-align="distV" title="Fördela lodrätt (minst tre)"><span data-i="dist-v"></span></button>
+      <span class="sep"></span>
+      <button class="ghost" id="bDup" title="Duplicera (Ctrl+D)"><span data-i="copy"></span></button>
+      <button class="ghost" id="bDel" title="Ta bort (Delete)"><span data-i="trash"></span></button>
+      <span class="spacer"></span>
+      <span class="rows">Rader <input type="number" id="previewRows" value="5" min="1" max="50" title="Antal exempelrader i skrollfönster"></span>
+      <button class="ghost" id="bSamples" title="Egna exempelvärden per term" style="display:none">Exempeldata…</button>
+      <div class="menu" id="mnuView"><button class="ghost"><span data-i="eye"></span>Visa<span data-i="down"></span></button>
+        <div class="list">
+          <label><input type="checkbox" id="cGrid"> Rutnät</label>
+          <label title="Fäst mot rutnätet vid flytt"><input type="checkbox" id="cSnap"> Fäst mot rutnät</label>
+          <label><input type="checkbox" id="cLabels" checked> Namn på ramar och fönster</label>
+          <label><input type="checkbox" id="cInv" checked> Osynliga objekt</label>
+          <label title="Övriga öppna mallar i grått bakom"><input type="checkbox" id="cBg" checked> Övriga mallar bakom</label>
+          <label><input type="checkbox" id="cRulers" checked> Linjaler</label>
+          <label title="Fäst mot kanter och mittlinjer på andra objekt när du drar. Håll Ctrl för att dra fritt."><input type="checkbox" id="cGuides" checked> Smarta guider</label>
+          <hr>
+          <div class="item">Datafält visar <select id="fieldText"><option value="name">term</option><option value="prompt">ledtext</option><option value="table">tabell.term</option></select></div>
+          <button id="bSamples2">Exempeldata för förhandsvisning…</button>
+          <hr><button id="bKeys">Kortkommandon<span class="kb">?</span></button>
+        </div></div>
+      <span class="sep"></span>
+      <button class="ghost" id="zoomOut" title="Zooma ut"><span data-i="minus"></span></button>
+      <select id="zoom" title="Zoom">
+        <option value="0.75">75 %</option><option value="1">100 %</option><option value="1.25">125 %</option><option value="1.5" selected>150 %</option>
+        <option value="2">200 %</option><option value="2.5">250 %</option><option value="3">300 %</option><option value="4">400 %</option>
+      </select>
+      <button class="ghost" id="zoomIn" title="Zooma in"><span data-i="plus"></span></button>
+    </div>
+    <div id="empty">
+      <h2>Öppna en rtpl-mall</h2>
+      <p class="muted">Kopiera kolumnen <code>template</code> ur tabellen <code>rtpl</code> och klistra in här, eller dra in en <code>.rtpl</code>-fil.
+        Allt körs lokalt i webbläsaren. Inget skickas någonstans.</p>
+      <textarea id="pasteMain" placeholder="{26,0,0,…"></textarea>
+      <div style="display:flex;justify-content:flex-end;margin-top:8px"><button id="bLoadMain" class="primary">Öppna</button></div>
+      <div id="recent"></div>
+      <p class="muted" style="font-size:12px">Tryck <kbd>?</kbd> för alla kortkommandon.</p>
+    </div>
+    <div id="page" hidden></div>
+  </div></div>
+  <aside class="right"><div id="props" class="props"><p class="muted">Ingen mall öppnad.</p></div></aside>
+</main>
+<footer><span id="sbPos">–</span><span id="sbSel"></span><span id="projName"></span><span class="spacer"></span><span id="sbGrid"></span></footer>
+
+<div class="modal" id="mPaste"><div>
+  <h2 id="mPasteTitle">Klistra in mall</h2>
+  <div id="pasteNameRow" class="grid2" hidden><label for="pasteName">Namn (rtpl.name)</label><input type="text" id="pasteName" placeholder="t.ex. sidhuvud"></div>
+  <textarea id="pasteText"></textarea>
+  <div class="row"><span id="pasteErr" style="color:var(--danger);margin-right:auto"></span>
+    <button data-close>Avbryt</button><button id="bPasteOk" class="primary">Öppna</button></div>
+</div></div>
+
+<div class="modal" id="mSql"><div>
+  <h2>SQL för att spara mallen</h2>
+  <p class="muted" style="margin-top:0">Satsen körs i en transaktion och slutar med <code>ROLLBACK</code>. Kontrollera resultatet och byt till <code>COMMIT</code> själv.
+    Ta säkerhetskopia på den gamla mallen först (den skrivs ut av första SELECT:en).</p>
+  <div class="grid2">
+    <label>name</label><input type="text" id="sqlName">
+    <label>pgm</label><input type="text" id="sqlPgm">
+    <label>ForetagKod</label><input type="text" id="sqlFtg" placeholder="t.ex. 9999">
+    <label>sprakkod</label><input type="text" id="sqlSprak" placeholder="tomt = NULL">
+  </div>
+  <textarea id="sqlOut" readonly></textarea>
+  <div class="row"><button data-close>Stäng</button><button id="bSqlCopy" class="primary">Kopiera SQL</button></div>
+</div></div>
+
+<div class="modal" id="mProj"><div>
+  <h2>Projekt</h2>
+  <p class="muted" style="margin-top:0">Ett projekt är rapportmallen med sina överlagringar, ändringarna och SQL-uppgifterna. Det sparas bara i den här webbläsaren (localStorage),
+    aldrig i databasen. Arbetet sparas också automatiskt, så det finns kvar om du stänger fliken. Ångrahistoriken sparas inte.</p>
+  <div id="projSaveRow" class="row" style="justify-content:flex-start"><input type="text" id="projNameIn" placeholder="Orderbekräftelse" style="flex:1;padding:4px 6px">
+    <button id="bProjSave" class="primary">Spara projekt</button></div>
+  <div id="projList" style="margin-top:12px"></div>
+  <div class="row"><button data-close>Stäng</button></div>
+</div></div>
+
+<div class="modal" id="mSamples"><div>
+  <h2>Exempeldata för förhandsvisning</h2>
+  <p class="muted" style="margin-top:0">En rad per term: <code>term=värde</code> eller <code>tabell.term=värde</code>. Skilj värden per rad i skrollfönster med <code>|</code>.
+    Rader som börjar med <code>#</code> hoppas över. Termer utan värde får en gissning utifrån namn och längd. Sparas bara i den här webbläsaren.</p>
+  <textarea id="sampleText" placeholder="ftgnamn=Exempel AB&#10;oh.ordernr=12345&#10;artnr=1001|1002|1003"></textarea>
+  <div class="row"><button data-close>Avbryt</button><button id="bSamplesOk" class="primary">Spara och visa</button></div>
+</div></div>
+
+<div class="modal" id="mKeys"><div>
+  <h2>Kortkommandon</h2>
+  <div id="keysBody" class="keys"></div>
+  <div class="row"><button data-close>Stäng</button></div>
+</div></div>
+
+<div id="ctx" class="list"></div>
+<div id="toast"></div>
+<script type="module">
+// ===================== parser (genererad från src/cst.ts och src/model.ts) =====================
+/*__RTPL_LIB__*/
+// ===================== editor (web/app.js) =====================
+/*__RTPL_APP__*/
+</script>
+</body>
+</html>

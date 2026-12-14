@@ -1,0 +1,247 @@
+# Jeeves rtpl – formatspecifikation
+
+Underlag:
+
+- Dekompilering av mallmotorns läsare i `<Jeeves-server>\plugin\TemplEdit\jvs01.dll` (Ghidra via REA).
+- 1271 mallar ur tabellen `rtpl` i flera Jeeves-installationer (används bara för statistik, ingår inte i repot).
+- Hjälpen doc_1022 "Mallhanterarens knappar och linjer".
+
+Markering:
+
+- **[kod]** = verifierat i läsaren, med fältnamnet som Jeeves själv loggar.
+- **[data]** = stämmer i alla 1271 mallarna.
+- **[antag]** = slutsats som inte är verifierad.
+- **[okänt]** = vet inte.
+
+Evidens (REA, sha256 `df57117f…` för jvs01.dll):
+
+| Läsare | Funktion | Evidens |
+|---|---|---|
+| Mallhuvud (`FormTemplate.cpp`) | 0x1800323e7 | `ev_4d0937ca…` |
+| Ram (`TFrame`) | FUN_1800408c0 (skrivare FUN_180043f00) | `ev_6a17024c…`, `ev_69dbc3a6…` |
+| Fönster, basdel (`Field.cpp`) | FUN_18001a250 | `ev_65789e45…` |
+| Fönster (`TBox`, `Box.cpp`) | FUN_180006380 | `ev_273e4641…` |
+| Fält (`TField`) | FUN_18001aa30 | `ev_ad3feecc…` |
+| Typsnitt (`TFontInfo`) | FUN_1800265f0 | `ev_e282c790…` |
+
+## 1. Lagring
+
+- Tabell `rtpl` i site-databasen. Kolumner:
+  - `name` (mallnamn)
+  - `pgm` (rapportprogram, t.ex. `rfaktfu`; `mall` = överlagrad mall)
+  - `ForetagKod` (9999 = gemensam)
+  - `sprakkod`
+  - `template` nvarchar(max)
+  - `RegDat` och `RowCreated`/`RowUpdated`
+- Historik ligger i `rtpl_ver`.
+- Texten är en "BLOB template stream". Läsaren tolkar den som UTF-16LE.
+
+## 2. Syntax
+
+- Ett träd av `{ … }`. Varje nod består av kommaseparerade positionsfält.
+- Därefter kommer ev. barnnoder direkt efter sista fältet, utan komma.
+- Radbrytningar är bara blanktecken. Jeeves skriver geometrin på en rad och typsnittet på nästa. Behåll det vid skrivning.
+- Strängar med komma citeras: `"Egna företaget, best header"`. Fältvärden får **inte** innehålla `{` eller `}`. Felmeddelandet "Fixed text must not contain any of {}" visar att `{` och `}` inte kan escapas. **[kod]**
+- Y/N-flaggor läses som första tecknet, versal-okänsligt: `Y` = sant. **[kod]**
+- Enhet: punkter (1/72 tum), sidan A4 = 595×842. Pappersmått anges dock i 0,1 mm. **[kod]**: läsaren räknar om skrivarens pixlar med `/(LOGPIXELS/72)`.
+
+### Hierarki
+
+```
+Mallhuvud {ver, …}
+  {överlagrade ramar}             ← t.ex. {Sidhuvud,Sidfot}
+  {Original | Kopia nr N          ← en nod per kopia
+    {ver,Frame_xxx,… ram          ← ramar
+      {fönster …                  ← fönster
+        {fält …}                  ← fält
+```
+
+En överlagrad mall (`pgm = mall`) saknar mallhuvud. Den börjar direkt med en ram, till exempel `26,Frame,27,744,532,62,0,1,16,N`. **[data]**
+
+## 3. Mallhuvud
+
+Versionen är första värdet. Värden i drift: 23 (887 mallar), 25 (185) och 26 (168). Version > 26 avvisas med "too new template". **[kod]**
+
+| # (v23) | Namn **[kod]** | Exempel | Kommentar |
+|---|---|---|---|
+| 0 | TemplateVersion | 23 | |
+| – | *(v ≥ 25)* typsnittsblock, 16 värden | `0,…,0,,0` | [antag] typsnitt för exporttext (hjälpen: "Exporttext typsnitt") |
+| – | *(v ≥ 24)* `{typsnitt,…}` | `{}` | [antag] inbäddade typsnitt i PDF. Förekommer även i enstaka v23-mallar, känns igen på formen **[data]** |
+| 1 | PrinterName | `Drag2PDF`, `\\server\skrivare` | tomt = standardskrivare |
+| 2 | PortName | tomt | används inte längre |
+| 3 | PrintoutOrientation | 1/2 | DMORIENT: 1 stående, 2 liggande |
+| 4 | PaperTray | 1, 2, 7, 15, 260 | DMBIN (7 = auto, ≥256 drivrutinsspecifik) |
+| 5 | PaperSize | 9 | DMPAPER (9 = A4, 1 = Letter) |
+| 6 | PaperLength | 2970 | 0,1 mm |
+| 7 | PaperWidth | 2099/2100 | 0,1 mm |
+| 8 | PrintQuality | -3 | DMRES_MEDIUM |
+| 9 | PrinterColor | 1/2 | 1 svartvitt, 2 färg |
+| 10 | Duplex | 1 | 1 simplex, 2/3 duplex |
+| 11 | YResolution | 0 | |
+| 12 | PrinterTTOption | 0 | används inte längre |
+| 13 | (föråldrat) | tomt | **[kod]** läses och kastas; skrivaren skriver alltid tomt |
+| 14 | CopyQuestion | 1 | v > 14. **[kod]** Visar Windows utskriftsdialog vid utskrift; avbryts den avbryts utskriften. Med 0 används skrivaren direkt. [antag] dialogens "Show print dlg when printing" |
+| 15 | ShowGrid | 0/1 | v > 18 |
+| 16 | GridSize | 14 | v > 18 |
+| 17 | (föråldrat) | 0 | **[kod]** läses och kastas; skrivaren skriver konstant `0` |
+| 18 | SendDocMultiple | 0 | v > 20 **[kod]** |
+| 19 | BatchPrint | 0 | v > 21 **[kod]** |
+
+Huvudläsare FUN_1800320a0, huvudskrivare FUN_180036850 (`ev_8d030462…`, `ev_43ae28ee…`). Tidigare versioner av specen hade [17]–[19] förskjutna ett steg.
+
+Därefter följer ett barn med namnen på de överlagrade ramarna (`OverlayedFrameNames`). De pekar på mallar med `pgm = mall`.
+
+## 4. Kopia
+
+`{Original` eller `{Kopia nr N`, alltså bara ett namn, följt av ramnoder. Varje kopia har sina egna ramar, fönster och fält. Läsaren klagar om olika slags kopior blandas ("Cannot mix different types of copies"). **[kod]**
+
+## 5. Ram (Frame)
+
+`{26,Frame_rbhoe,34,12,525,270,0,1,4,N` följt av fönster.
+
+| # | Namn | Kommentar |
+|---|---|---|
+| 0 | (version) | [antag] samma som mallversionen; läsaren loggar "Version=1, not in BLOB" |
+| 1 | Name | `Frame_<namn>`; `Frame_Page_Frame` = sidans huvudram |
+| 2–5 | X, Y, Width, Height | |
+| 6 | FrameType | 0 ingen, 1 fyrkantig, 2 rundade hörn **[kod]** |
+| 7 | PenSize | linjetjocklek |
+| 8 | CornerDiameter | hörnradie |
+| 9 | ContinuationFrame Y/N | **[kod]** namn och lagring. [antag] sätts av rapportprogrammet när en fortsättningsram skapas vid körning; N i alla 4 607 ramar i korpusen och ingen kod som läser flaggan hittad |
+
+Två fönster med samma namn i en ram ger "A box with this m_name already exists, discard the new box!". **[kod]**
+
+## 6. Fönster (Box)
+
+34 värden. Exempel:
+
+```
+{rbhoe,Beställningshandling,34,12,524,264,
+0,1,0,-13,0,-10,0,0,400,0,0,0,0,3,2,1,34,Arial,0,0,0,0,0,0,0,2,Y,N
+```
+
+| # | Namn **[kod]** | Hjälpen (doc_1022) |
+|---|---|---|
+| 0 | Name | fönsternamn |
+| 1 | PromptText | beskrivning |
+| 2–5 | X, Y, Width, Height | X/Y/Bredd/Höjd |
+| 6 | FrameType | Ram vid utskrift (0/1/2) |
+| 7 | PenSize | tjocklek |
+| 8 | CornerDiameter | radie |
+| 9–24 | Typsnitt (16 värden, §8) | typsnitt |
+| 25 | ScrollType | 0 Fast position, 1 Vertikal skroll, 2 Horisontell-vertikal, 101 HEADER_SUBTOTAL, 102 FOOTER_SUBTOTAL |
+| 26 | SpaceBeforeFirst | Offset Första |
+| 27 | SpaceBeforeAllButFirst | Offset Övriga |
+| 28 | Scaling (0/1) | Skalning |
+| 29 | UserPageBreak (0/1) | Generera sidbrytning **[kod+dialog]**: ny sida om fönstret inte står överst på sidan |
+| 30 | PaintOff | **[kod]** layouttillstånd som räknas om vid inläsning för skrollfönster, ingen inställning |
+| 31 | Level | Nivå 0–7 **[kod]** från rapportprogrammets fönsterbeskrivning, visas som prickar i fönstrets namnlist. [antag] datanivå |
+| 32 | NewPage Y/N | **[kod+dialog]** "New page": när ramen med fönstret skrivs ut startar först en ny sida |
+| 33 | Invisible Y/N | Osynligt |
+
+Därefter följer fältnoderna. Dubblettfält i ett fönster kastas bort ("Duplicated field detected in window, discarded"). **[kod]**
+
+## 7. Fält
+
+v23/v25 har 33 värden och v26 har 35. **[data]**: 124 627 + 23 474 fält med 33 värden och 22 874 med 35. Inga undantag.
+
+```
+{ftgnamn,fr,Företagsnamn,317,105,36,Y,N,N,N, ,1,N,N,1,
+0,1,0,-1,-13,0,-10,0,0,400,0,0,0,1,3,2,1,34,Arial,0}
+```
+
+| # v23/25 | # v26 | Namn **[kod]** | Kommentar / hjälpen |
+|---|---|---|---|
+| 0 | 0 | Name | termnamn; tomt = fast text |
+| 1 | 1 | FieldTable | tabell, eller pseudotabell (se nedan) |
+| 2 | 2 | PromptText | ledtext; för fast text själva texten; för bitmapp sökvägen |
+| 3 | 3 | X | |
+| 4 | 4 | Y | |
+| 5 | 5 | Length | Längd i tecken; för fast text bredden i punkter |
+| 6 | 6 | LeftJustification Y/N | Typ (vänster/höger) |
+| 7 | 7 | Invisible Y/N | Osynligt |
+| 8 | 8 | IsLinked Y/N (v ≥ 16) | Länka vid utskrift. **För fast text: höjden i punkter** (t.ex. 12) |
+| 9 | 9 | UseAsBmp Y/N (v ≥ 20) | Bitmappsfält |
+| – | 10 | FillChar (v ≥ 26) | Utfyllnadstecken **[kod+dialog]**; blanksteg = inget. ' ' (22 866 st), '/' (7), 'i' (1) |
+| – | 11 | FillRight 0/1 (v ≥ 26) | Fyll till höger **[kod+dialog]**; värden > 1 räknas som 1 |
+| 10 | 12 | SuppressOnZero Y/N (v ≥ 14) | Undertryck vid noll |
+| 11 | 13 | ClipText Y/N (v ≥ 14) | Klipp text vid utskrift |
+| 12 | 14 | FieldType | 0 fast text (21 578), 1 data (149 362), 2 bitmapp (33), 3 länkad ledtext (2): **[kod]** ritar ledtexten från ett annat fält med samma namn och tabell |
+| 13 | 15 | FrameType | Ram vid utskrift |
+| 14 | 16 | PenSize | |
+| 15 | 17 | CornerDiameter, eller BMPScale om v ≥ 23 och FieldType = 2 | |
+| 16 | 18 | DecimalControl (v ≥ 17) | Decimalnollekontroll; -1 = standard |
+| 17–32 | 19–34 | Typsnitt (16 värden, §8) | |
+
+### Pseudotabeller
+
+| Tabell | Antal | Betydelse |
+|---|---|---|
+| `__func` | 6280 | JML-funktion, t.ex. `nextreportpageno`, `fr_postadr` |
+| `__p` | 4698 | rapportparametrar `k1`–`k9` (Jeeves, SIGN, FÖRETAG, SIDA …) |
+| `__var` | 3167 | globala variabler, t.ex. `reportpageno`, `glob_faktsumma` |
+| `prompt_<tabell>` | 2801 | [antag] ledtexten för en term i tabellen |
+| `_string` | 2257 | [antag] konstant/översättningsbar text (`_s0` …) |
+
+Specialnamn: `inv_printseqno_mask`. Läsaren reagerar på det namnet både på fönster och fält. **[kod]**
+
+## 8. Typsnittsblock (16 värden)
+
+Läsaren `TFontInfo` motsvarar Windows LOGFONT plus två egna värden. **[kod]**
+
+| # | Namn | Typiskt |
+|---|---|---|
+| 0 | LogicalFontHeight | -13 (negativt = teckenhöjd i pixlar vid 96 dpi) |
+| 1 | LogicalFontWidth | 0 |
+| 2 | PrinterFontHeight (v ≥ 3) | -10 (≈ höjd × 0,75, alltså punkter) |
+| 3 | LogicalFontEscapement | 0 |
+| 4 | LogicalFontOrientation | 0 |
+| 5 | LogicalFontWeight | 400 normal / 700 fet |
+| 6 | LogicalFontItalic | 0 / 255 |
+| 7 | LogicalFontUnderline | 0 |
+| 8 | LogicalFontStrikeOut | 0 |
+| 9 | LogicalFontCharSet | 0 / 1 |
+| 10 | LogicalFontOutPrecision | 3 |
+| 11 | LogicalFontClipPrecision | 2 |
+| 12 | LogicalFontQuality | 1 |
+| 13 | PitchAndFamily | 0 / 34 (loggas inte, [antag]) |
+| 14 | LogicalFontFaceName | Arial |
+| 15 | FontRGBColor | 0 (COLORREF 0x00BBGGRR) |
+
+I fältnoder står fem värden före typsnittsblocket: `FieldType, FrameType, PenSize, Corner/BMPScale, DecimalControl`. Exempel: `1,0,1,0,-1`.
+
+## 9. Versionsskillnader
+
+| Version | Ändring |
+|---|---|
+| ≥ 3 | PrinterFontHeight |
+| ≥ 6 | ram (FrameType/PenSize/Corner) på fält och fönster |
+| ≥ 7 | Scaling |
+| ≥ 8 | PenSize lagras (< 9: +1) |
+| ≥ 10 | Offset Första/Övriga |
+| ≥ 14 | SuppressOnZero, ClipText |
+| ≥ 16 | IsLinked |
+| ≥ 17 | DecimalControl |
+| ≥ 20 | UseAsBmp, UserPageBreak |
+| ≥ 23 | BMPScale för bitmappsfält |
+| ≥ 24 | typsnittslista i huvudet |
+| ≥ 25 | typsnittsblock i huvudet |
+| 26 | två extra värden per fält |
+
+Mallar under version 26 flaggas internt vid inläsning. [antag] De skrivs om som v26 när de sparas i mallhanteraren.
+
+## 10. Avvikelser i verkliga mallar
+
+Jeeves läsare tål dessa, så parsern gör det också och rapporterar dem som varningar. **[data]**: 5 av 1271 mallar.
+
+- Mallen slutar innan sista `}` (3 mallar). Läsaren läser till slutet.
+- `{}` (typsnittslistan) i en v23-mall (2 mallar).
+
+## 11. Kvar att reda ut
+
+- Ramens [9] (ContinuationFrame): vad flaggan gör vid körning.
+- Exakt vilken datanivå fönstrets Level motsvarar i rapportprogrammet.
+- Att CopyQuestion är just dialogkontroll 106 (OK-hanteraren ej spårad).
+- Svenska dialogtexter: etiketterna ovan är översättningar av de engelska; svensk språkresurs ej hittad.
+- JvsSvr.dll (utskriften på servern) är inte undersökt.
+- Spårning av skrivaren (Save) i samma DLL, för att bekräfta exakt utskriftsformat och citering av `"`.
