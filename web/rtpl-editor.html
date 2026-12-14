@@ -67,6 +67,8 @@
   #tree .ic, .props .head .ic { display: inline-flex; }
   .help { width: 15px; height: 15px; min-width: 0; padding: 0; margin-left: 4px; border-radius: 50%; border: 1px solid var(--line2); background: transparent; color: var(--faint); font: 600 10px/13px "Segoe UI", sans-serif; cursor: pointer; vertical-align: 1px; flex: none; }
   .help::before { content: "?"; }
+  td.l:has(.help) { position: relative; padding-right: 24px !important; }
+  td.l .help { position: absolute; right: 6px; top: 50%; margin: -8px 0 0; }
   .help:hover { color: var(--accent); border-color: var(--accent); }
   #helpTip { position: fixed; z-index: 50; background: var(--panel); border: 1px solid var(--line2); border-radius: 6px; padding: 8px 10px; font: 12px/1.45 "Segoe UI", sans-serif; box-shadow: 0 6px 20px rgba(0,0,0,.15); }
   aside.left { border-right: 1px solid var(--line); }
@@ -1848,7 +1850,7 @@ const WINDOW_PROPS = [
   ['x', 'X', 'int'], ['y', 'Y', 'int'], ['width', 'Bredd', 'int'], ['height', 'Höjd', 'int'],
   ['scrollType', 'Skrolltyp', 'enum'], ['spaceBeforeFirst', 'Offset första', 'int'], ['spaceBeforeAllButFirst', 'Offset övriga', 'int'],
   ['scaling', 'Skalning', 'b01'], ['userPageBreak', 'Generera sidbrytning', 'b01'],
-  ['newPage', 'Ny sida före ramen', 'yn'], ['invisible', 'Osynligt', 'yn'], ['level', 'Nivå (0–7)', 'int'],
+  ['newPage', 'Ny sida före ramen', 'yn'], ['invisible', 'Osynligt', 'yn'], ['level', 'Nivå (0–7)', 'int', { readonly: true }],
   ['paintOff', 'PaintOff (räknas om vid inläsning)', 'int', { unknown: true, readonly: true }],
   ['frameType', 'Ram vid utskrift', 'enum'], ['penSize', 'Linjetjocklek', 'int'], ['cornerDiameter', 'Hörnradie', 'int'],
 ];
@@ -2586,7 +2588,16 @@ $('#tree').onclick = (e) => {
   if (e.ctrlKey || e.shiftKey || e.metaKey) toggleSelect(d.dataset.id); else select(d.dataset.id, true);
 };
 $('#props').addEventListener('click', (e) => { if (e.target.closest('[data-focus]') && state.sel) enterFocus(state.sel); });
-$('#tree').addEventListener('dblclick', (e) => { const d = e.target.closest('.k-frame'); if (d) enterFocus(d.dataset.id); });
+// Dubbelklick på en rad fokuserar på dess ram. Första klicket ritar om trädet, så webbläsaren skickar inget
+// dblclick; dubbelklicket räknas därför i musnedtrycket, som på sidan.
+let lastTreeDown = { t: 0, id: '' };
+$('#tree').addEventListener('mousedown', (e) => {
+  const d = e.target.closest('[data-id]');
+  if (!d || e.button !== 0 || e.target.closest('[data-tw]')) return;
+  const dbl = lastTreeDown.id === d.dataset.id && e.timeStamp - lastTreeDown.t < 450;
+  lastTreeDown = dbl ? { t: 0, id: '' } : { t: e.timeStamp, id: d.dataset.id };
+  if (dbl && !e.ctrlKey && !e.shiftKey && !e.metaKey) { e.preventDefault(); enterFocus(d.dataset.id); }
+});
 $('#bCrumbExit').onclick = exitFocus;
 $('#bTreeFold').onclick = () => { treeOpen.clear(); revealed = [state.sel, ...state.extra].filter(Boolean).join('|'); renderTree(); };
 $('#props').addEventListener('click', (e) => { const b = e.target.closest('[data-align]'); if (b && !b.disabled) align(b.dataset.align); });
@@ -3250,10 +3261,12 @@ Koordinater i pt, absoluta på sidan. Typsnitt i set(): face, size (pt), bold, i
       const view = viewFor(id);
       const list = propList(id === 'header' ? 'header' : item(id));
       const types = new Map(list.map(([k, , t]) => [k, t]));
+      const locked = new Set(list.filter((p) => p[3]?.readonly).map((p) => p[0]));
       edit(() => {
         for (const [k, val] of Object.entries(values)) {
           if (id !== 'header' && FONT_KEYS.has(k)) { setFont(view.font, k, val); continue; }
           if (!types.has(k)) throw new Error(`Okänd egenskap ${k}. Giltiga: ${[...types.keys(), ...(id === 'header' ? [] : FONT_KEYS)].join(', ')}`);
+          if (locked.has(k)) throw new Error(`${k} är skrivskyddad: värdet sätts av Jeeves.`);
           const t = types.get(k);
           if (id !== 'header' && (k === 'x' || k === 'y')) { const n = Math.round(Number(val)); moveBy(item(id), k === 'x' ? n - view.int('x') : 0, k === 'y' ? n - view.int('y') : 0); continue; }
           view.set(k, t === 'yn' ? !!val : t === 'b01' ? (val ? 1 : 0) : t === 'int' || t === 'enum' ? Math.round(Number(val)) : String(val));
