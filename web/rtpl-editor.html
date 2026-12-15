@@ -4390,7 +4390,7 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
   /** En rad per metod: anrop och vad den ger. help('api') listar alla, help('<metod>') en. */
   const SIGS = {
     help: "(ämne?, sida?) → text. Ämnen: 'api', en metod, 'exempel', 'set', 'format'. Långa svar delas i sidor: help('api', 2)",
-    info: '() → typ, version, namn, antal ramar/fönster/fält, changed, markering. Utan öppen mall: autosave med changed och example. Mellanversioner autosparas aldrig',
+    info: '() → typ, version, namn, antal ramar/fönster/fält, changed, markering, color (färg eller svartvitt i utskrift). Utan öppen mall: autosave med changed och example. Mellanversioner autosparas aldrig',
     docs: '() → öppna mallar [{index, active, name, kind}]',
     activate: '(index) → byter aktiv mall, ger info()',
     layout: '({parent, kind, all, overlays, text}?) → alla objekt [{id, type, text, x, y, w, h, size, color}]. Med text true en rad per objekt. Överlagrade mallar med overlays true (id slutar på @index, bara läsa), NoName med all true',
@@ -4578,6 +4578,7 @@ Fel kastas med förklaring; syns den inte, läs lastError(). Långa svar delas i
         copy: state.copy, copies: t.kind === 'report' ? t.copies.length : 0, overlays: t.kind === 'report' ? t.overlays : [],
         frames: state.items.filter((i) => i.kind === 'frame').length, windows: state.items.filter((i) => i.kind === 'window').length,
         fields: state.items.filter((i) => i.kind === 'field').length, changed: api.changed(), preview: preview(), selection: api.selection(),
+        ...(t.header ? { color: t.header.int('printerColor') === 2 ? 'färg' : 'svartvitt' } : {}),
       };
     },
     /** Söker objekt. Alla villkor är valfria; name, table och text matchar delsträngar utan hänsyn till skiftläge. */
@@ -4899,7 +4900,22 @@ Fel kastas med förklaring; syns den inte, läs lastError(). Långa svar delas i
       let baseTpl;
       try { baseTpl = parseTemplate(base); } catch (e) { throw new Error(`Jämförelsetexten går inte att läsa: ${e.message}`); }
       const A = objectList(baseTpl), B = objectList(state.tpl);
-      const objs = diffLines(A.map((o) => o.sig), B.map((o) => o.sig)).filter((r) => r[0] !== 'eq').map(([op, i, j]) => {
+      // Objekt som skiljer paras ihop på typ och text (ledtext, tabell.term eller namn), i dokumentordning. Det som
+      // blir över paras på samma id, annars räknas det som tillagt eller borttaget. Att para på plats i listan gav
+      // fel par när något lagts till mitt i (en ny kolumn jämfördes med nästa fönster).
+      const odiff = diffLines(A.map((o) => o.sig), B.map((o) => o.sig)).filter((r) => r[0] !== 'eq');
+      const dels = odiff.filter((r) => r[1] >= 0).map((r) => r[1]), ins = odiff.filter((r) => r[2] >= 0).map((r) => r[2]);
+      const pairs = [], key = (o) => `${o.type}|${o.text}`;
+      for (const match of [(o, c) => key(o) === key(c), (o, c) => o.id === c.id && o.type === c.type]) {
+        for (const j of ins.slice()) {
+          const k = dels.findIndex((i) => match(A[i], B[j]));
+          if (k < 0) continue;
+          pairs.push(['mod', dels[k], j]); dels.splice(k, 1); ins.splice(ins.indexOf(j), 1);
+        }
+      }
+      const order = [...pairs, ...ins.map((j) => ['ins', -1, j]), ...dels.map((i) => ['del', i, -1])]
+        .sort((x, y) => (x[2] >= 0 ? x[2] : x[1]) - (y[2] >= 0 ? y[2] : y[1]));
+      const objs = order.map(([op, i, j]) => {
         const o = A[i], c = B[j];
         if (op === 'ins') return { change: 'tillagd', id: c.id, type: c.type, text: c.text, values: c.props };
         if (op === 'del') return { change: 'borttagen', id: o.id, type: o.type, text: o.text, values: o.props };
@@ -4909,10 +4925,11 @@ Fel kastas med förklaring; syns den inte, läs lastError(). Långa svar delas i
       });
       if (!asText) return objs;
       if (!objs.length) return 'Inga skillnader.';
-      const show = (v) => (typeof v === 'string' ? `"${v}"` : String(v));
+      const short = (t) => String(t).replace(/_{6,}/g, (m) => `${m.length} × _`);
+      const show = (v) => (typeof v === 'string' ? `"${short(v)}"` : String(v));
       const KEEP = ['x', 'y', 'width', 'height', 'length', 'size', 'bold', 'color', 'frameType', 'cornerDiameter'];
       const lines = objs.map((o) => {
-        const head = `${o.change} ${o.id} ${o.type}${o.text ? ` "${o.text}"` : ''}`;
+        const head = `${o.change} ${o.id} ${o.type}${o.text ? ` "${short(o.text)}"` : ''}`;
         if (o.changes) return `${head}: ${Object.entries(o.changes).map(([k, [f, t]]) => `${k} ${show(f)} → ${show(t)}`).join(', ')}`;
         return `${head}: ${KEEP.filter((k) => k in o.values).map((k) => `${k} ${show(o.values[k])}`).join(', ')}`;
       });

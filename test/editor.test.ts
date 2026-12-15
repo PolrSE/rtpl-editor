@@ -839,6 +839,27 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     assert.match(await ed<string>('help', 'warnings'), /'warning' \| 'info'/);
   });
 
+  test('diff per objekt parar på typ och text när något läggs till mitt i', async () => {
+    await ed('openExample', 'plock');
+    const start = await ed<string>('template');
+    const [head, rows] = (await ed<any[]>('find', { kind: 'window' })).slice(1, 3);
+    await page.eval(`rtplEditor.batch(() => {
+      rtplEditor.addField('${head.id}', {prompt: 'Kontroll', x: ${head.x + 4}, y: ${head.y + 1}});
+      rtplEditor.addLine('${head.id}', {x: ${head.x}, y: ${head.y + 14}, width: 200});
+      rtplEditor.move('${rows.id}', 0, 6);
+    })`);
+    const objs = await ed<any[]>('diff', start, { objects: true });
+    const by = (t: string) => objs.filter((o) => o.text === t);
+    assert.deepEqual(by('Kontroll').map((o) => o.change), ['tillagd']);
+    const win = objs.find((o) => o.id === rows.id);
+    assert.equal(win.change, 'ändrad');
+    assert.deepEqual(win.changes.y, [rows.y, rows.y + 6]);
+    assert.ok(objs.filter((o) => o.change === 'ändrad').every((o) => Object.keys(o.changes).every((k) => k === 'y')), JSON.stringify(objs.filter((o) => o.change === 'ändrad')));
+    assert.match(await ed<string>('diff', start, { text: true }), /\d+ × _/);
+    assert.equal((await ed<any>('info')).color, 'svartvitt');
+    await ed('restore', 'original');
+  });
+
   test('set: width och height är alias för length och isLinked på fast text', async () => {
     await open(faktura.text);
     const fx = (await ed<any[]>('find', { kind: 'field' })).find((f) => f.type === 'fast text');
