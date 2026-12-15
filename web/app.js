@@ -1199,8 +1199,8 @@ function unsavedWork() {
   const now = workspace().docs.map((d) => d.current).join('\u0000');
   return !p || p.docs.map((d) => d.current).join('\u0000') !== now;
 }
-function restoreWorkspace(w) {
-  if (unsavedWork() && !confirm('Det finns ändringar som inte är sparade i databasen eller i ett projekt. Öppna ändå?')) return false;
+function restoreWorkspace(w, force = false) {
+  if (!force && unsavedWork() && !confirm('Det finns ändringar som inte är sparade i databasen eller i ett projekt. Öppna ändå?')) return false;
   try {
     state.docs = w.docs.map((o) => ({ ...newDoc(o.original, parseTemplate(o.current), { name: o.name, fileName: o.fileName }), sql: o.sql ?? null, copy: o.copy ?? 0 }));
   } catch (e) { toast('Kunde inte läsa projektet: ' + e.message); return false; }
@@ -1316,15 +1316,15 @@ function describe(w) {
 }
 const when = (iso) => iso ? new Date(iso).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' }) : '';
 
-function saveProject(name) {
+function saveProject(name, quiet = false) {
   name = name.trim();
-  if (!name) { toast('Ange ett namn'); return false; }
+  if (!name) { if (!quiet) toast('Ange ett namn'); return false; }
   state.project = name;
   const w = workspace();
   if (!writeStorage(PROJ_PREFIX + name, w)) return false;
   writeStorage(AUTO_KEY, w);
   renderStatus();
-  toast(`Projektet ${name} är sparat`);
+  if (!quiet) toast(`Projektet ${name} är sparat`);
   return true;
 }
 function renderProjects() {
@@ -3226,6 +3226,12 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     move: '(id | [id], dx, dy) → [{id, x, y, before, warnings (nya)}], ett ångra-steg. Inuti batch och apply är warnings tom; läs warnings() efteråt',
     spaceRows: '([[ledtext, fält], [ledtext, fält], ...], step, {start}?) → {rows, warnings}; jämnt radavstånd i ett ångra-steg',
     openExample: "('faktura' | 'plocklista') → info(); ersätter utan att fråga",
+    projects: '() → sparade projekt i webbläsaren [{name, saved, summary, current}], senast först',
+    saveProject: "(namn?, {overwrite}?) → {name, saved, summary}. Sparar alla öppna mallar. Utan namn det öppna projektet; ett annat befintligt projekt kräver overwrite true",
+    openProject: '(namn) → info(); ersätter de öppna mallarna utan att fråga, som open()',
+    deleteProject: '(namn) → projects(). Tar bort projektet ur webbläsaren, går inte att ångra',
+    exportProject: '(namn?, {page}?) → projektet som JSON-text, utan namn de öppna mallarna; med page sidor om 900 tecken',
+    importProject: '(json, namn?, {overwrite}?) → projektet i projects(). Sparar, öppnar inte',
     resize: '(id, bredd, höjd) → objektet',
     duplicate: '(id, {dx, dy}?) → kopian (standard 12 pt ned)',
     remove: '(id | [id]) → info()',
@@ -3366,9 +3372,9 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
       return `rtplEditor ${api.version}: mått i pt. Id: window:0.2, field:0.2.5, header.
 Arbetsgång: info() → layout() eller find() → get(id) → set(id, {...}) → changed() → preview(true) → sql({...}).
 Läser bara: info, docs (öppna mallar), layout, find, get, measure, selection, snapshots, template, changed, warnings.
-Ändrar mallen (ångra med undo): set, addField(fönsterId, {...}), move(id, dx, dy), resize, duplicate, remove, paste, reorder, restore. set och move ger before och nya warnings.
+Ändrar mallen (ångra med undo): set, addField(fönsterId, {...}), move(id, dx, dy), resize, duplicate, remove, paste, reorder, restore.
 Ett ångra-steg: batch(fn) eller apply([['set', id, {...}]]); fel rullar tillbaka allt. snapshot, restore, diff.
-addField('window:0.1', {prompt: 'Tack!', x: 40, y: 760}) ger fast text, {type: 'data', name, table} datafält.
+Projekt i webbläsaren: projects, saveProject, openProject, exportProject, importProject, deleteProject.
 Mer: help('api'), help('move'), help('exempel'), help('set'), help('format'). Fält tar width/height i pt och right (högerkant); datafält i tecken, så bredden avrundas.
 Fel kastas med förklaring; syns den inte, läs lastError(). Långa svar delas i sidor. sql() ger text, med ROLLBACK.`;
     },
@@ -3399,6 +3405,7 @@ Fel kastas med förklaring; syns den inte, läs lastError(). Långa svar delas i
         copy: state.copy, copies: t.kind === 'report' ? t.copies.length : 0, overlays: t.kind === 'report' ? t.overlays : [],
         frames: state.items.filter((i) => i.kind === 'frame').length, windows: state.items.filter((i) => i.kind === 'window').length,
         fields: state.items.filter((i) => i.kind === 'field').length, changed: api.changed(), preview: preview(), selection: api.selection(),
+        project: state.project || null,
         ...(t.header ? { color: t.header.int('printerColor') === 2 ? 'färg' : 'svartvitt' } : {}),
         rowsPerPage: state.items.filter((i) => i.kind === 'frame').map((fr) => ({ frame: fr.view.get('name'), rows: rowsPerPage(fr) })).filter((x) => x.rows !== null),
       };
@@ -3563,6 +3570,68 @@ Fel kastas med förklaring; syns den inte, läs lastError(). Långa svar delas i
       reorderSel(to !== 'first');
       failedToast(before);
       return api.selection();
+    },
+    /** Sparade projekt i webbläsaren, senast sparat först: [{name, saved, summary, current}]. */
+    projects: () => listProjects().map((p) => ({ name: p.name, saved: p.saved ?? null, summary: describe(p), current: p.name === state.project })),
+    /**
+     * Sparar alla öppna mallar som ett projekt i webbläsaren. Utan namn: det öppna projektet. Ett annat befintligt
+     * projekt skrivs bara över med {overwrite: true}.
+     */
+    saveProject(name, { overwrite = false } = {}) {
+      need(); noBatch('saveProject');
+      const n = String(name ?? state.project ?? '').trim();
+      if (!n) throw new Error("Ange ett namn, t.ex. saveProject('Faktura v2'). Inget projekt är öppet.");
+      if (n !== state.project && localStorage.getItem(PROJ_PREFIX + n) !== null && !overwrite) throw new Error(`Projektet ${n} finns redan. Ange {overwrite: true} för att skriva över det, eller ett annat namn.`);
+      if (!saveProject(n, true)) throw new Error('Projektet kunde inte sparas: webbläsarens lagring är full.');
+      renderProjects();
+      return { name: n, saved: readJson(PROJ_PREFIX + n)?.saved ?? null, summary: describe(readJson(PROJ_PREFIX + n)) };
+    },
+    /** Öppnar ett sparat projekt utan att fråga, som open(). Osparade ändringar i de öppna mallarna försvinner. */
+    openProject(name) {
+      noBatch('openProject');
+      const w = readJson(PROJ_PREFIX + String(name ?? ''));
+      if (!w || !Array.isArray(w.docs)) throw new Error(`Inget projekt heter ${name}. Finns: ${listProjects().map((p) => p.name).join(', ') || 'inga'}.`);
+      const lost = state.docs.reduce((n, d, i) => n + (i === state.active ? state.snaps : d.snaps ?? []).length, 0);
+      if (!restoreWorkspace({ ...w, project: String(name) }, true)) throw new Error('Projektet gick inte att läsa.');
+      closeModals();
+      return lost ? { ...api.info(), lostSnapshots: lost } : api.info();
+    },
+    /** Tar bort ett sparat projekt ur webbläsaren. Går inte att ångra; exportProject först om det ska finnas kvar. */
+    deleteProject(name) {
+      noBatch('deleteProject');
+      const n = String(name ?? '');
+      if (localStorage.getItem(PROJ_PREFIX + n) === null) throw new Error(`Inget projekt heter ${name}.`);
+      localStorage.removeItem(PROJ_PREFIX + n);
+      if (state.project === n) state.project = '';
+      renderProjects(); renderStatus();
+      return api.projects();
+    },
+    /**
+     * Ett projekt som JSON-text, att spara i en fil eller ge importProject(). Utan namn: de öppna mallarna.
+     * Med {page} i sidor om 900 tecken, som template({page}).
+     */
+    exportProject(name, { page } = {}) {
+      let w;
+      if (name === undefined || name === null) { need(); w = workspace(); }
+      else { w = readJson(PROJ_PREFIX + String(name)); if (!w) throw new Error(`Inget projekt heter ${name}.`); }
+      const t = JSON.stringify({ ...w, project: name ?? state.project ?? '' });
+      if (page === undefined) return t;
+      const pages = Math.max(1, Math.ceil(t.length / 900)), n = num('page', page, 1);
+      if (n > pages) throw new Error(`Det finns ${pages} sidor.`);
+      return { page: n, pages, length: t.length, text: t.slice((n - 1) * 900, n * 900) };
+    },
+    /** Sparar ett projekt från exportProject()-text under name. Öppnar det inte; använd openProject(name). */
+    importProject(json, name, { overwrite = false } = {}) {
+      let w;
+      try { w = typeof json === 'string' ? JSON.parse(json) : json; } catch (e) { throw new Error(`Texten är inte JSON: ${e.message}`); }
+      if (!w || !Array.isArray(w.docs) || !w.docs.length || !w.docs.every((d) => typeof d.current === 'string' && typeof d.original === 'string')) throw new Error('Det här är inget projekt: docs med original och current saknas.');
+      for (const d of w.docs) parseTemplate(d.current);
+      const n = String(name ?? w.project ?? '').trim();
+      if (!n) throw new Error('Ange ett namn för projektet.');
+      if (localStorage.getItem(PROJ_PREFIX + n) !== null && !overwrite) throw new Error(`Projektet ${n} finns redan. Ange {overwrite: true} för att skriva över det, eller ett annat namn.`);
+      if (!writeStorage(PROJ_PREFIX + n, { ...w, project: n, saved: w.saved ?? new Date().toISOString() })) throw new Error('Projektet kunde inte sparas: webbläsarens lagring är full.');
+      renderProjects();
+      return api.projects().find((p) => p.name === n);
     },
     /** Öppnar ett av exemplen ('faktura', 'plocklista', även 'plock') utan att fråga, som open(). */
     openExample(id) {

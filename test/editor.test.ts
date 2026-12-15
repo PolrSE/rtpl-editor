@@ -900,6 +900,44 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     assert.ok(rpp.length >= 1 && rpp.every((x: any) => x.rows > 0), JSON.stringify(rpp));
   });
 
+  test('projekt via API: spara, lista, exportera, importera, öppna, ta bort', async () => {
+    await ed('openExample', 'faktura');
+    const pre = (await ed<any[]>('projects')).map((p) => p.name);
+    const name = `Testprojekt ${Date.now()}`;
+    const saved = await ed<any>('saveProject', name);
+    assert.equal(saved.name, name);
+    assert.equal((await ed<any>('info')).project, name);
+    assert.ok((await ed<any[]>('projects')).some((p) => p.name === name && p.current));
+    await ed('saveProject', name + ' b');
+    assert.match(await edError('saveProject', name) ?? '', /finns redan/);
+    assert.equal((await ed<any>('saveProject', name, { overwrite: true })).name, name);
+    await ed('deleteProject', name + ' b');
+
+    const f = await firstField();
+    await ed('set', f.id, { x: f.x + 5 });
+    await ed('saveProject');
+    const json = await ed<string>('exportProject', name);
+    const p1 = await ed<any>('exportProject', name, { page: 1 });
+    assert.equal(p1.length, json.length);
+    assert.ok(p1.text.length <= 900);
+    const copy = name + ' kopia';
+    assert.equal((await ed<any>('importProject', json, copy)).name, copy);
+    assert.match(await edError('importProject', json, copy) ?? '', /finns redan/);
+    assert.match(await edError('importProject', '{"docs": []}', 'x') ?? '', /inget projekt/);
+
+    await ed('openExample', 'plock');
+    const info = await ed<any>('openProject', copy);
+    assert.equal(info.project, copy);
+    assert.equal((await ed<any>('get', f.id)).x, f.x + 5);
+    assert.match(await edError('openProject', 'finns inte') ?? '', /Inget projekt heter/);
+
+    await ed('deleteProject', copy);
+    const left = (await ed<any[]>('deleteProject', name)).map((p) => p.name);
+    assert.deepEqual(left, pre);
+    assert.equal((await ed<any>('info')).project, null);
+    assert.ok((await ed<string>('help')).length < 1000);
+  });
+
   test('set: width och height är alias för length och isLinked på fast text', async () => {
     await open(faktura.text);
     const fx = (await ed<any[]>('find', { kind: 'field' })).find((f) => f.type === 'fast text');
