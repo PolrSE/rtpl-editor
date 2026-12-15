@@ -593,6 +593,18 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     assert.equal(await ed('template'), faktura.text);
   });
 
+  test("help('format') beskriver formatets gränser, och samma fasta text två gånger ger ingen dubblettvarning", async () => {
+    const f = await ed<string>('help', 'format');
+    for (const re of [/bakgrundsfyllning/, /svarta/, /vänsterställd/, /frameType: 2/, /Duplicated field/]) assert.match(f, re);
+    assert.ok(f.length < 1000);
+    assert.match(await ed<string>('help'), /help\('format'\)/);
+    await open(faktura.text);
+    const before = (await ed<string[]>('warnings')).length;
+    await ed('addField', 'window:2.0', { prompt: 'Kopia', x: 40, y: 760, width: 40 });
+    await ed('addField', 'window:2.0', { prompt: 'Kopia', x: 120, y: 760, width: 40 });
+    assert.equal((await ed<string[]>('warnings')).length, before);
+  });
+
   test('set: width och height är alias för length och isLinked på fast text', async () => {
     await open(faktura.text);
     const fx = (await ed<any[]>('find', { kind: 'field' })).find((f) => f.type === 'fast text');

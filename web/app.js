@@ -3154,14 +3154,22 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     /** Översikt. help('set') listar skrivbara egenskaper, help('set', 'text') bara för en objekttyp. */
     help(topic, kind) {
       if (topic === 'set' || topic === 'addField') return setHelp(kind);
-      if (topic !== undefined) throw new Error("Ämnen: help(), help('set'), help('set', 'text'|'data'|'bitmap'|'window'|'frame'|'header').");
+      if (topic === 'format') return [
+        'Det formatet inte kan:',
+        '- Ingen bakgrundsfyllning. Ett objekt har bara ram: frameType (0 ingen, 1 rak, 2 rundad), penSize och cornerDiameter.',
+        '- Ingen färg på ramar och linjer. De ritas svarta; color gäller bara texten.',
+        '- Fast text är alltid vänsterställd. Högerställ genom att sätta right: bredden blir textens bredd. Datafält kan högerställas.',
+        '- En rundad ruta ritas med en tom fast text med ram: addField(fönsterId, {prompt: \'\', x, y, width, height, frameType: 2, cornerDiameter: 8}).',
+        '- Två fasta texter med samma text i ett fönster går bra. "Duplicated field detected" gäller bara samma fältobjekt två gånger.',
+      ].join('\n');
+      if (topic !== undefined) throw new Error("Ämnen: help(), help('set'), help('set', 'text'|'data'|'bitmap'|'window'|'frame'|'header'), help('format').");
       return `rtplEditor ${api.version}: mått i pt. Id: window:0.2, field:0.2.5, header.
 Arbetsgång: info() → layout() eller find() → get(id) → set(id, {...}) → changed() → preview(true) → sql({name, pgm, foretagKod, sprakkod}).
 Läser bara: info, docs (öppna mallar), layout, find, get, measure(text, font), selection, snapshots, template, changed, warnings.
 Ändrar mallen (ångra med undo): set, addField(fönsterId, {...}), move, resize, duplicate, remove, paste, reorder, restore.
 Flera ändringar som ett ångra-steg: batch(() => {...}) eller apply([['set', id, {...}]]). Fel rullar tillbaka allt. snapshot(namn) sparar, restore(id) återställer.
-addField('window:0.1', {prompt: 'Tack!', x: 40, y: 760}) ger fast text; {type: 'data', name, table} datafält. Svaret har warnings.
-Egenskaper: help('set'). Fält tar width/height i pt och right (högerkant). Datafält lagras i tecken, så bredden avrundas.
+addField('window:0.1', {prompt: 'Tack!', x: 40, y: 760}) ger fast text, {type: 'data', name, table} datafält.
+Egenskaper: help('set'). Formatets gränser: help('format'). Fält tar width/height i pt och right (högerkant). Datafält lagras i tecken, så bredden avrundas.
 open(text) ersätter utan att fråga. sql() ger bara text och slutar med ROLLBACK.`;
     },
 

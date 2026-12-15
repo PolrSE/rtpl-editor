@@ -142,7 +142,7 @@ Två fönster med samma namn i en ram ger "A box with this m_name already exists
 | 32 | NewPage Y/N | **[kod+dialog]** "New page": när ramen med fönstret skrivs ut startar först en ny sida |
 | 33 | Invisible Y/N | Osynligt |
 
-Därefter följer fältnoderna. Dubblettfält i ett fönster kastas bort ("Duplicated field detected in window, discarded"). **[kod]**
+Därefter följer fältnoderna. Läsaren (fönstrets konstruktor i Box.cpp, rad 0x282) lägger varje inläst fält i fönstrets lista, men först letar den efter fältet i listan. Hittas det loggas "Duplicated field detected in window, discarded" och fältet tas bort. Jämförelsen gäller objektpekaren, inte innehållet, och varje fältnod blir ett nytt objekt. Två fält med samma text, term eller position i samma fönster läses därför in båda två; två fasta texter med samma text kastas inte. **[kod]** Bildfält vars bild inte går att ladda tas bort redan innan, och mallen markeras då som ändrad (TTemplate+0x23AD). **[kod]**
 
 ## 7. Fält
 
