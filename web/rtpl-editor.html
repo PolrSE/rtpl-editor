@@ -1297,6 +1297,7 @@ const state = {
   focus: null,        // id för ramen i fokusläge, annars null
   extra: [],          // fler markerade objekt utöver sel (sel är det först markerade)
   fileName: '', name: '', sql: null,
+  snaps: [],          // sparade versioner från rtplEditor.snapshot(), per mall
   docs: [],            // öppna mallar: rapportmallen och dess överlagrade mallar (pgm = mall)
   active: -1,          // index i docs för mallen som redigeras
   zoom: 1.5,
@@ -1305,7 +1306,7 @@ const state = {
 // ------------------------------------------------------------------ flera mallar
 
 // Fälten ovan som hör till en enskild mall. De flyttas mellan state och docs vid byte.
-const DOC_KEYS = ['tpl', 'original', 'undo', 'redo', 'copy', 'sel', 'extra', 'focus', 'fileName', 'name', 'sql'];
+const DOC_KEYS = ['tpl', 'original', 'undo', 'redo', 'copy', 'sel', 'extra', 'focus', 'fileName', 'name', 'sql', 'snaps'];
 function stash() {
   if (state.active >= 0) for (const k of DOC_KEYS) state.docs[state.active][k] = state[k];
 }
@@ -1335,7 +1336,7 @@ function parseTemplate(text) {
   return tpl;
 }
 function newDoc(text, tpl, { name = '', fileName = '' } = {}) {
-  return { tpl, original: text, undo: [], redo: [], copy: 0, sel: null, extra: [], focus: null, fileName, name, sql: null };
+  return { tpl, original: text, undo: [], redo: [], copy: 0, sel: null, extra: [], focus: null, fileName, name, sql: null, snaps: [] };
 }
 /** Nästa överlagring som rapportmallen pekar på men som inte är öppnad. */
 function suggestOverlayName() {
@@ -1420,11 +1421,19 @@ function snapshot() {
   if (state.undo.length > 200) state.undo.shift();
   state.redo = [];
 }
+/**
+ * batch: > 0 medan rtplEditor.batch() körs. Då blir alla ändringar ett enda ångra-steg som batch() själv
+ * lägger till, och ett fel kastas vidare så att batch() kan rulla tillbaka allt.
+ * editCount räknar lyckade ändringar, så att API:t ser om en åtgärd som visar en toast faktiskt ändrade något.
+ */
+let batching = 0, editCount = 0;
 function change(fn, { structural = false } = {}) {
+  if (batching) { fn(); editCount++; if (structural) load(state.tpl.serialize()); else renderAll(); return; }
   const redo = state.redo;
   snapshot();
   // Vid fel: läs in mallen som den var och behåll gör om-historiken, som snapshot() annars tömmer.
   try { fn(); } catch (e) { load(state.undo.pop()); state.redo = redo; toast(e.message); return; }
+  editCount++;
   if (structural) load(state.tpl.serialize());
   else renderAll();
 }
@@ -4186,12 +4195,16 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
   const edit = (fn, structural = false) => {
     need();
     if (preview()) throw new Error('Förhandsvisningen är skrivskyddad. Anropa rtplEditor.preview(false) först.');
+    if (batching) { fn(); editCount++; if (structural) load(state.tpl.serialize()); else renderAll(); return; }
     const redo = state.redo;
     snapshot();
     // Vid fel läses ögonblicksbilden in igen, så att inget halvgjort ligger kvar, och gör om-historiken behålls.
     try { fn(); } catch (e) { load(state.undo.pop()); state.redo = redo; throw e; }
+    editCount++;
     if (structural) load(state.tpl.serialize()); else renderAll();
   };
+  const noBatch = (name) => { if (batching) throw new Error(`${name}() går inte inuti batch().`); };
+  let snapSeq = 0;
   const shown = (v) => (v === undefined ? 'undefined' : typeof v === 'number' && !Number.isFinite(v) ? String(v) : JSON.stringify(v));
   /** Ett ändligt tal, avrundat till heltal. Numeriska strängar som '50' godtas; tomt, NaN och Infinity kastar. */
   const num = (k, val, min = -Infinity) => {
@@ -4305,7 +4318,7 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
       view.set(k, t === 'yn' ? yesNo(k, val) : t === 'b01' ? (yesNo(k, val) ? 1 : 0) : text(k, val));
     }
   };
-  const failedToast = (before) => { if (state.undo.length === before) throw new Error($('#toast').textContent || 'Det gick inte.'); };
+  const failedToast = (before) => { if (editCount === before) throw new Error($('#toast').textContent || 'Det gick inte.'); };
 
   const api = {
     version: 1,
@@ -4314,22 +4327,24 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
       if (topic === 'set' || topic === 'addField') return setHelp(kind);
       if (topic !== undefined) throw new Error("Ämnen: help(), help('set'), help('set', 'text'|'data'|'bitmap'|'window'|'frame'|'header').");
       return `rtplEditor ${api.version}: mått i pt. Id: frame:0, window:0.2, field:0.2.5, header.
-Arbetsgång: info() → find({kind, name, table, parent}) → get(id) → set(id, {...}) → changed() → preview(true) → sql({name, pgm, foretagKod, sprakkod}).
-Läser bara: help, info, docs (öppna mallar), find, get, selection, template, changed, warnings.
-Ändrar mallen (ångra med undo): set, addField(fönsterId, {type, ...}), move(ids, dx, dy), resize, duplicate, remove, paste, reorder, redo.
-Exempel: addField('window:0.1', {prompt: 'Tack!', x: 40, y: 760}) ger fast text, {type: 'data', name, table} datafält. Typsnitt ärvs från fönstrets fält. Svaret har warnings (t.ex. utanför sidan).
-Egenskaper: help('set', 'text'|'data'|'window'|'frame'|'header'). Fält tar width/height i pt; datafält i tecken, så bredden avrundas.
-Öppnar mallar: open(text) ersätter utan att fråga. Bara vyn: select, copy, preview, mode.
-sql() ger SQL som text, kör inget och slutar med ROLLBACK. Id ändras efter addField, duplicate, remove, paste.`;
+Arbetsgång: info() → find({kind, name, parent}) → get(id) → set(id, {...}) → changed() → preview(true) → sql({name, pgm, foretagKod, sprakkod}).
+Läser bara: info, docs (öppna mallar), find, get, selection, snapshots, template, changed, warnings.
+Ändrar mallen (ångra med undo): set, addField(fönsterId, {...}), move, resize, duplicate, remove, paste, reorder, restore.
+Flera ändringar som ett ångra-steg: batch(() => {...}) eller apply([['set', id, {...}]]). Fel rullar tillbaka allt. snapshot(namn) sparar, restore(id) återställer.
+addField('window:0.1', {prompt: 'Tack!', x: 40, y: 760}) ger fast text; {type: 'data', name, table} datafält. Svaret har warnings.
+Egenskaper: help('set'). Fält tar width/height i pt; datafält lagras i tecken, så bredden avrundas.
+open(text) ersätter utan att fråga. Bara vyn: select, preview, mode. sql() ger bara text och slutar med ROLLBACK.`;
     },
 
     /** Öppnar en mall (kolumnen template ur rtpl). Ersätter de öppna mallarna utan att fråga. */
     open(text, { fileName = '' } = {}) {
+      noBatch('open');
       if (!tryLoad(String(text), { set textContent(m) { throw new Error(m); } }, fileName, { force: true })) throw new Error('Mallen är tom.');
       return api.info();
     },
     /** Lägger till en överlagrad mall (pgm = mall) bakom rapportmallen. */
     openOverlay(text, name = '') {
+      noBatch('openOverlay');
       if (!addOverlay(String(text), { set textContent(m) { throw new Error(m); } }, name)) throw new Error('Det gick inte att lägga till överlagringen.');
       return api.docs();
     },
@@ -4454,7 +4469,7 @@ sql() ger SQL som text, kör inget och slutar med ROLLBACK. Id ändras efter add
       need();
       if (preview()) throw new Error('Förhandsvisningen är skrivskyddad. Anropa rtplEditor.preview(false) först.');
       if (targetId) select(item(targetId).id); else select(null);
-      const before = state.undo.length;
+      const before = editCount;
       pasteObjects(typeof payload === 'string' ? JSON.parse(payload) : payload);
       failedToast(before);
       return api.selection().map((i) => brief(state.byId.get(i)));
@@ -4463,15 +4478,75 @@ sql() ger SQL som text, kör inget och slutar med ROLLBACK. Id ändras efter add
     reorder(id, to = 'last') {
       item(id);
       selectIds([id]);
-      const before = state.undo.length;
+      const before = editCount;
       reorderSel(to !== 'first');
       failedToast(before);
       return api.selection();
     },
     select(idList) { selectIds(idList ? ids(idList) : []); return api.selection(); },
     selection: () => (state.sel ? [state.sel, ...state.extra] : []),
-    undo() { undo(); return api.info(); },
-    redo() { redo(); return api.info(); },
+    undo() { noBatch('undo'); undo(); return api.info(); },
+    redo() { noBatch('redo'); redo(); return api.info(); },
+    /**
+     * Kör fn som ett enda ångra-steg. Kastar något rullas hela batchen tillbaka, även gör om-historiken,
+     * och felet kastas vidare. fn ska vara synkron. Ger det fn returnerar.
+     */
+    batch(fn) {
+      need();
+      if (typeof fn !== 'function') throw new Error('batch() tar en funktion, t.ex. batch(() => { rtplEditor.set(...); rtplEditor.addField(...) }).');
+      if (batching) return fn(api);
+      const before = state.tpl.serialize(), undoLen = state.undo.length, redo = state.redo.slice(), sel = state.sel, extra = state.extra.slice();
+      batching++;
+      let result;
+      try {
+        result = fn(api);
+        if (result && typeof result.then === 'function') throw new Error('batch() tar en synkron funktion. Med async hamnar ändringar efter await utanför batchen.');
+      } catch (e) {
+        batching--;
+        state.undo.length = undoLen; state.redo = redo;
+        load(before);
+        selectIds([sel, ...extra].filter((i) => i && state.byId.has(i)));
+        throw new Error(`batch() rullades tillbaka, mallen är oförändrad: ${e.message}`, { cause: e });
+      }
+      batching--;
+      if (state.tpl.serialize() !== before) {
+        state.undo.push(before);
+        if (state.undo.length > 200) state.undo.shift();
+        state.redo = [];
+      }
+      renderAll();
+      return result;
+    },
+    /** Som batch(), med en lista av anrop: apply([['set', id, {x: 40}], ['addField', 'window:2.0', {...}]]). Ger svaren i ordning. */
+    apply(ops) {
+      if (!Array.isArray(ops)) throw new Error("apply() tar en lista, t.ex. [['set', 'field:0.0.1', {x: 40}]].");
+      return api.batch(() => ops.map((op, i) => {
+        const [m, ...args] = Array.isArray(op) ? op : [];
+        if (typeof m !== 'string' || typeof api[m] !== 'function' || ['batch', 'apply', 'help'].includes(m)) throw new Error(`steg ${i + 1}: ${JSON.stringify(op)} är inget giltigt anrop. Formen är ['set', id, {...}].`);
+        try { return api[m](...args); } catch (e) { throw new Error(`steg ${i + 1} (${m}): ${e.message}`, { cause: e }); }
+      }));
+    },
+    /** Sparar mallen som den ser ut nu, utan att röra ångra-historiken. Ger id att ge restore(). */
+    snapshot(name = '') {
+      need();
+      const snap = { id: `s${++snapSeq}`, name: String(name), at: new Date().toISOString(), text: state.tpl.serialize() };
+      state.snaps.push(snap);
+      return { id: snap.id, name: snap.name, at: snap.at };
+    },
+    /** Sparade versioner för den aktiva mallen. current är sant för den som motsvarar mallen just nu. */
+    snapshots() {
+      need();
+      const cur = state.tpl.serialize();
+      return state.snaps.map((x) => ({ id: x.id, name: x.name, at: x.at, current: x.text === cur }));
+    },
+    /** Går tillbaka till en sparad version som ett ångra-steg. Ändrar inte vad Original jämförs med. */
+    restore(id) {
+      need();
+      const snap = state.snaps.find((x) => x.id === id || (x.name && x.name === id));
+      if (!snap) throw new Error(`Ingen sparad version ${id}. Finns: ${state.snaps.map((x) => x.id + (x.name ? ` (${x.name})` : '')).join(', ') || 'inga, spara med snapshot()'}.`);
+      if (snap.text !== state.tpl.serialize()) edit(() => { state.tpl = parseTemplate(snap.text); }, true);
+      return api.info();
+    },
     /** Mallen som text, klar att spara i kolumnen template. */
     template: () => (need(), state.tpl.serialize()),
     changed: () => !!state.tpl && state.tpl.serialize() !== state.original,
@@ -4496,7 +4571,7 @@ sql() ger SQL som text, kör inget och slutar med ROLLBACK. Id ändras efter add
       return mode();
     },
     docs: () => state.docs.map((d, i) => ({ index: i, active: i === state.active, name: (i === state.active ? state.name : d.name) || '', kind: d.tpl.kind === 'overlay' ? 'överlagrad mall' : 'rapportmall' })),
-    activate(i) { if (!state.docs[i]) throw new Error(`Ingen mall med index ${i}.`); activate(i); return api.info(); },
+    activate(i) { noBatch('activate'); if (!state.docs[i]) throw new Error(`Ingen mall med index ${i}.`); activate(i); return api.info(); },
   };
   window.rtplEditor = api;
 })();

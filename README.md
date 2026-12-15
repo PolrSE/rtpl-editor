@@ -71,10 +71,10 @@ Rekommenderad arbetsgång: `info()` → `find()` → `get(id)` → ändra med `s
 
 | Typ | Anrop |
 |---|---|
-| Läser bara | `help`, `info`, `docs` (listar öppna mallar), `find`, `get`, `selection`, `template`, `changed`, `warnings` |
-| Ändrar mallen, går att ångra | `set`, `addField`, `move`, `resize`, `duplicate`, `remove`, `paste`, `reorder`, `undo`, `redo` |
+| Läser bara | `help`, `info`, `docs` (listar öppna mallar), `snapshots`, `find`, `get`, `selection`, `template`, `changed`, `warnings` |
+| Ändrar mallen, går att ångra | `set`, `addField`, `batch`, `apply`, `restore`, `move`, `resize`, `duplicate`, `remove`, `paste`, `reorder`, `undo`, `redo` |
 | Öppnar mallar | `open` (ersätter de öppna utan att fråga), `openOverlay`, `activate` |
-| Ändrar bara vyn eller markeringen | `select`, `copy`, `preview`, `mode` |
+| Ändrar bara vyn eller markeringen | `select`, `copy`, `preview`, `mode`, `snapshot` (sparar en version, mallen ändras inte) |
 | Ger SQL som text | `sql()` kör ingenting. Den fyller i och sparar SQL-uppgifterna (namn, pgm, ForetagKod, sprakkod) men ändrar inte mallen |
 
 | Anrop | Gör |
@@ -89,6 +89,8 @@ Rekommenderad arbetsgång: `info()` → `find()` → `get(id)` → ändra med `s
 | `duplicate(id)`, `remove(ids)`, `reorder(id, 'first'\|'last')` | Duplicerar, tar bort, ändrar ordning |
 | `copy(ids)`, `paste(kopia, målId)` | Kopierar mellan mallar och versioner |
 | `undo()`, `redo()`, `preview(på)`, `warnings()` | Ångra, förhandsvisning, varningar |
+| `batch(fn)`, `apply([[anrop, ...argument], ...])` | Flera ändringar som ett enda ångra-steg. Kastar något rullas hela batchen tillbaka, även gör om-historiken, och felet kastas vidare (i `apply` med stegnummer). `fn` ska vara synkron. `undo`, `redo`, `open`, `openOverlay` och `activate` går inte inuti en batch |
+| `snapshot(namn)`, `snapshots()`, `restore(id eller namn)` | Sparar mallen som den är och går tillbaka till den senare, utan att räkna ångra-steg. `restore` är själv ett ångra-steg och ändrar inte vad Original jämförs med. Versionerna finns per mall så länge sidan är öppen och sparas inte i projektet |
 | `mode('design' \| 'preview' \| 'code')` | Byt läge; utan argument nuvarande läge |
 | `template()`, `changed()`, `sql({name, pgm, foretagKod, sprakkod})` | Hämtar mallen som text eller SQL |
 

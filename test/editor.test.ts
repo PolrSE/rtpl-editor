@@ -438,6 +438,80 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     await ed('undo');
   });
 
+  test('batch: många ändringar blir ett ångra-steg, och ett fel rullar tillbaka allt', async () => {
+    await open(faktura.text);
+    const f = await firstField();
+    await ed('set', f.id, { x: f.x + 5 });
+    const one = await ed<string>('template');
+    await ed('undo');
+    // Gör om-historiken från före batchen ska finnas kvar om batchen misslyckas.
+    const err = await page.eval<string>(`(() => { try { rtplEditor.batch(() => {
+      rtplEditor.set('${f.id}', { x: 10 });
+      rtplEditor.addField('window:2.0', { prompt: 'Ny', x: 40, y: 745 });
+      rtplEditor.set('${f.id}', { y: 'abc' });
+    }); return null } catch (e) { return e.message } })()`);
+    assert.match(err, /batch\(\) rullades tillbaka.*y ska vara ett tal/);
+    assert.equal(await ed('template'), faktura.text);
+    await ed('redo');
+    assert.equal(await ed('template'), one, 'gör om-historiken finns kvar');
+    await ed('undo');
+    const n = await page.eval<number>(`rtplEditor.batch(() => {
+      rtplEditor.set('${f.id}', { x: 10, bold: true });
+      const a = rtplEditor.addField('window:2.0', { prompt: 'Ett', x: 40, y: 745 });
+      rtplEditor.set(a.id, { size: 7 });
+      rtplEditor.addField('window:2.0', { prompt: 'Två', x: 40, y: 757 });
+      rtplEditor.move('${f.id}', 0, 3);
+      return rtplEditor.find({ parent: 'window:2.0' }).length;
+    })`);
+    assert.ok(n > 2);
+    const after = await ed<string>('template');
+    assertValid(after);
+    await ed('undo');
+    assert.equal(await ed('template'), faktura.text, 'ett enda undo tar bort hela batchen');
+    await ed('redo');
+    assert.equal(await ed('template'), after);
+    await ed('undo');
+    assert.match(await page.eval<string>(`(() => { try { rtplEditor.batch(() => rtplEditor.undo()); } catch (e) { return e.message } })()`), /undo\(\) går inte inuti batch/);
+    assert.match(await page.eval<string>(`(() => { try { rtplEditor.batch(async () => {}); } catch (e) { return e.message } })()`), /synkron/);
+    assert.equal(await ed('template'), faktura.text);
+  });
+
+  test('apply: lista av anrop som ett steg, med stegnummer i felet', async () => {
+    await open(faktura.text);
+    const f = await firstField();
+    const res = await ed<any[]>('apply', [['set', f.id, { x: 12 }], ['addField', 'window:2.0', { prompt: 'Rad', x: 40, y: 745 }]]);
+    assert.equal(res.length, 2);
+    assert.equal(res[1].prompt, 'Rad');
+    await ed('undo');
+    assert.equal(await ed('template'), faktura.text);
+    assert.match(await edError('apply', [['set', f.id, { x: 12 }], ['set', f.id, { fieldType: 99 }]]) ?? '', /steg 2 \(set\): fieldType 99/);
+    assert.match(await edError('apply', [['finnsInte', 1]]) ?? '', /steg 1/);
+    assert.equal(await ed('template'), faktura.text);
+  });
+
+  test('snapshot och restore: tillbaka till en sparad version, som går att ångra och inte ändrar Original', async () => {
+    await open(faktura.text);
+    const f = await firstField();
+    const s0 = await ed<any>('snapshot', 'start');
+    await ed('set', f.id, { x: 11 });
+    const s1 = await ed<any>('snapshot');
+    const mid = await ed<string>('template');
+    await ed('set', f.id, { x: 22 });
+    await ed('set', f.id, { bold: true });
+    const last = await ed<string>('template');
+    await ed('restore', s1.id);
+    assert.equal(await ed('template'), mid);
+    await ed('restore', 'start');
+    assert.equal(await ed('template'), faktura.text);
+    assert.equal(await ed('changed'), false, 'Original är fortfarande originalet');
+    assert.deepEqual((await ed<any[]>('snapshots')).map((x) => [x.id, x.current]), [[s0.id, true], [s1.id, false]]);
+    await ed('undo');
+    assert.equal(await ed('template'), mid, 'restore går att ångra');
+    await ed('undo');
+    assert.equal(await ed('template'), last);
+    assert.match(await edError('restore', 'finns-inte') ?? '', /Ingen sparad version/);
+  });
+
   test('set: width och height är alias för length och isLinked på fast text', async () => {
     await open(faktura.text);
     const fx = (await ed<any[]>('find', { kind: 'field' })).find((f) => f.type === 'fast text');
