@@ -1004,6 +1004,7 @@ function warnFixes(kind, it) {
       ...(grow ? [{ label: it.parent.kind === 'frame' ? 'Förstora ramen' : 'Förstora fönstret', run: () => change(() => growToFit(it.parent, it)) }] : []),
     ];
   }
+  if (kind === 'wide') return [{ label: 'Gör fältet lika brett som texten', run: () => change(() => it.view.set('length', Math.ceil(textWidth(it.view.get('prompt'), fontCss(it.view.font))))) }];
   if (kind === 'dup') return [{ label: 'Ta bort dubbletten', title: `Ta bort ${name}; Jeeves använder bara den första`, run: () => {
     if (it.kind !== 'field' && !confirm(`Ta bort ${it.kind === 'frame' ? 'ramen' : 'fönstret'} ${name} med allt innehåll?`)) return;
     state.sel = null; state.extra = [];
@@ -1062,6 +1063,30 @@ function renderWarnings() {
       w.push({ text: `${it.kind === 'field' ? 'Fältet' : it.kind === 'window' ? 'Fönstret' : 'Ramen'} ${it.view.get('name') || it.view.get('prompt')} går utanför sidan (${side})`, msg: `utanför sidan, ${side}`, it, kind: 'page' });
     }
   }
+  // Inom varje fönster: fast text som är bredare än sitt fält, och fält som överlappar varandra. Fält i olika
+  // fönster jämförs inte, eftersom skrollfönster i mallen ofta ligger på samma plats och skrivs efter varandra.
+  // En tom ruta (fast text utan text men med ram) och en skugga (samma text förskjuten högst 3 pt) ger bara en upplysning.
+  const fieldName = (f) => f.view.isFixedText ? `“${f.view.get('prompt')}”` : `${f.view.get('table')}.${f.view.get('name')}`;
+  const isBox = (f) => f.view.isFixedText && !f.view.get('prompt').trim() && f.view.int('frameType') > 0;
+  for (const win of state.items.filter((i) => i.kind === 'window' && !isHidden(i))) {
+    const fs = win.children.filter((f) => !isHidden(f) && !f.view.isBitmap && !isDataBmp(f.view));
+    const geo = new Map(fs.map((f) => [f, realGeom(f)]));
+    for (const f of fs) {
+      if (!f.view.isFixedText || !f.view.get('prompt').trim()) continue;
+      const tw = textWidth(f.view.get('prompt'), fontCss(f.view.font)), fw = f.view.int('length');
+      if (tw > fw + 1) w.push({ text: `Texten ${fieldName(f)} är ca ${Math.round(tw)} pt bred men fältet bara ${fw} pt`, msg: `bredare än fältet, ca ${Math.round(tw)} mot ${fw} pt`, it: f, kind: 'wide' });
+    }
+    for (let a = 0; a < fs.length; a++) for (let b = a + 1; b < fs.length; b++) {
+      const fa = fs[a], fb = fs[b], ga = geo.get(fa), gb = geo.get(fb);
+      const ix = Math.min(ga.x + ga.w, gb.x + gb.w) - Math.max(ga.x, gb.x), iy = Math.min(ga.y + ga.h, gb.y + gb.h) - Math.max(ga.y, gb.y);
+      if (ix <= 1 || iy <= 1) continue;
+      const shadow = fa.view.isFixedText && fb.view.isFixedText && fa.view.get('prompt') === fb.view.get('prompt') && Math.abs(ga.x - gb.x) <= 3 && Math.abs(ga.y - gb.y) <= 3;
+      if (isBox(fa) || isBox(fb) || shadow) {
+        const why = shadow ? 'ser ut som en skugga' : 'ligger i en ruta';
+        w.push({ text: `Upplysning: ${fieldName(fb)} överlappar ${fieldName(fa)} och ${why}, troligen avsiktligt`, msg: `överlappar ${fieldName(fa)}, ${why}`, it: fb, kind: 'overlap', info: true });
+      } else w.push({ text: `Fältet ${fieldName(fb)} överlappar ${fieldName(fa)} i fönstret ${win.view.get('name')}`, msg: `överlappar ${fieldName(fa)}`, it: fb, kind: 'overlap' });
+    }
+  }
   const fr = focusFrame();
   if (fr) {
     const inside = (a, b) => a.x >= b.x - 0.5 && a.y >= b.y - 0.5 && a.x + a.w <= b.x + b.w + 0.5 && a.y + a.h <= b.y + b.h + 0.5;
@@ -1070,10 +1095,13 @@ function renderWarnings() {
       if (!inside(realGeom(it), realGeom(it.parent))) w.unshift({ text: `${it.kind === 'field' ? 'Fältet' : 'Fönstret'} ${itemLabel(it)} sticker ut ur ${it.parent.kind === 'frame' ? 'ramen' : 'fönstret ' + it.parent.view.get('name')}`, msg: `sticker ut ur ${it.parent.kind === 'frame' ? 'ramen' : 'fönstret'}`, it, kind: 'parent' });
     }
   }
+  // Upplysningar räknas inte och markerar inget på sidan, och de listas efter varningarna.
+  const warns = w.filter((x) => !x.info), infos = w.filter((x) => x.info);
   warnById = new Map();
-  for (const x of w) if (x.it) warnById.set(x.it.id, [...(warnById.get(x.it.id) ?? []), x.text]);
+  for (const x of warns) if (x.it) warnById.set(x.it.id, [...(warnById.get(x.it.id) ?? []), x.text]);
   markWarnings();
-  $('#warnCount').textContent = w.length ? String(w.length) : '';
+  $('#warnCount').textContent = warns.length ? String(warns.length) : '';
+  w.splice(0, w.length, ...warns, ...infos);
   warnList = w.slice(0, 50);
   $('#warnings').innerHTML = w.length ? warnList.map((x, i) => {
     if (typeof x === 'string' || !x.it) return `<div>• ${esc(x.text ?? x)}</div>`;
@@ -1085,7 +1113,7 @@ function renderWarnings() {
     const v = x.it.view, fixed = x.it.kind === 'field' && v.isFixedText;
     const nm = fixed ? `“${v.get('prompt')}”` : (x.it.kind === 'field' && v.get('table') ? `${v.get('table')}.${v.get('name')}` : v.get('name') || v.get('prompt'));
     const kindName = x.it.kind === 'field' ? (fixed ? 'Text' : 'Fält') : x.it.kind === 'window' ? 'Fönster' : 'Ram';
-    return `<div class="go" data-warn="${esc(x.it.id)}" title="${esc(x.text + '\n' + where)}"><span class="wk">${kindName}</span> <b class="wn">${esc(nm)}</b><span class="wm">${esc(x.msg)}</span><small>${esc(path.slice(0, -1).join(' › '))}</small>${btns ? `<span class="fix">${btns}</span>` : ''}</div>`;
+    return `<div class="go${x.info ? ' info' : ''}" data-warn="${esc(x.it.id)}" title="${esc(x.text + '\n' + where)}"><span class="wk">${kindName}</span> <b class="wn">${esc(nm)}</b><span class="wm">${esc(x.msg)}</span><small>${esc(path.slice(0, -1).join(' › '))}</small>${btns ? `<span class="fix">${btns}</span>` : ''}</div>`;
   }).join('') : '<span class="muted">Inga</span>';
 }
 

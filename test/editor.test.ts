@@ -565,6 +565,34 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     assert.ok((await ed<any[]>('layout', { kind: 'frame' })).every((x) => x.size === undefined));
   });
 
+  test('varningar: överlappande fält och för bred text, och upplysning för ruta och skugga', async () => {
+    for (const ex of [faktura, plock]) {
+      await open(ex.text);
+      assert.deepEqual((await ed<string[]>('warnings')).filter((w) => /överlappar|bredare än fältet/.test(w)), [], `${ex.id}: inga falska varningar`);
+    }
+    await open(faktura.text);
+    const count = () => page.eval<string>(`document.querySelector('#warnCount').textContent`);
+    const base = await count();
+    const ws = () => ed<string[]>('warnings');
+    const over = await ed<any>('addField', 'window:2.0', { prompt: 'Krock', x: 380, y: 706, width: 60 });
+    assert.ok(over.warnings.some((w: string) => /Krock.*överlappar.*Netto/.test(w)), over.warnings.join(' | '));
+    await ed('undo');
+    const wide = await ed<any>('addField', 'window:2.0', { prompt: 'En mycket lång text i ett smalt fält', x: 200, y: 760, width: 20 });
+    assert.ok(wide.warnings.some((w: string) => /bredare än fältet|är ca \d+ pt bred men fältet bara 20 pt/.test(w)), wide.warnings.join(' | '));
+    await ed('undo');
+    const box = await ed<any>('addField', 'window:2.0', { prompt: '', x: 375, y: 702, width: 180, height: 60, frameType: 2 });
+    assert.deepEqual(box.warnings, [], 'en ruta är ingen varning');
+    assert.ok((await ws()).some((w) => /^Upplysning: .*ligger i en ruta/.test(w)));
+    assert.equal(await count(), base, 'upplysningar räknas inte');
+    await ed('undo');
+    const fx = (await ed<any[]>('layout', { parent: 'window:2.0' })).find((x) => x.text === 'Netto');
+    await ed('addField', 'window:2.0', { prompt: 'Netto', x: fx.x + 1, y: fx.y + 1, width: fx.w, size: fx.size });
+    assert.ok((await ws()).some((w) => /^Upplysning: .*skugga/.test(w)));
+    assert.equal(await count(), base);
+    await ed('undo');
+    assert.equal(await ed('template'), faktura.text);
+  });
+
   test('set: width och height är alias för length och isLinked på fast text', async () => {
     await open(faktura.text);
     const fx = (await ed<any[]>('find', { kind: 'field' })).find((f) => f.type === 'fast text');
