@@ -71,8 +71,8 @@ Rekommenderad arbetsgång: `info()` → `find()` → `get(id)` → ändra med `s
 
 | Typ | Anrop |
 |---|---|
-| Läser bara | `help`, `info`, `docs`, `find`, `get`, `selection`, `template`, `changed`, `warnings` |
-| Ändrar mallen, går att ångra | `set`, `move`, `resize`, `duplicate`, `remove`, `paste`, `reorder`, `undo`, `redo` |
+| Läser bara | `help`, `info`, `docs` (listar öppna mallar), `find`, `get`, `selection`, `template`, `changed`, `warnings` |
+| Ändrar mallen, går att ångra | `set`, `addField`, `move`, `resize`, `duplicate`, `remove`, `paste`, `reorder`, `undo`, `redo` |
 | Öppnar mallar | `open` (ersätter de öppna utan att fråga), `openOverlay`, `activate` |
 | Ändrar bara vyn eller markeringen | `select`, `copy`, `preview`, `mode` |
 | Ger SQL som text | `sql()` kör ingenting. Den fyller i och sparar SQL-uppgifterna (namn, pgm, ForetagKod, sprakkod) men ändrar inte mallen |
@@ -80,15 +80,25 @@ Rekommenderad arbetsgång: `info()` → `find()` → `get(id)` → ändra med `s
 | Anrop | Gör |
 |---|---|
 | `open(text)`, `openOverlay(text, namn)` | Öppnar en mall utan bekräftelsedialog, eller lägger till en överlagring |
-| `info()`, `docs()`, `activate(i)` | Läget: version, antal objekt, ändrad, öppna mallar |
+| `info()`, `docs()`, `activate(i)` | Läget: version, antal objekt och om mallen är ändrad. `docs()` listar de öppna mallarna (rapportmall och överlagringar), inte dokumentation |
 | `find({kind, name, table, text, parent})` | Söker objekt. Ger id, typ, term, position och storlek |
 | `get(id)`, `set(id, {egenskap: värde})` | Läser och sätter egenskaper, även typsnitt: `face`, `size`, `bold`, `italic`, `underline`, `color`. Id `'header'` är mallhuvudet |
+| `addField(fönsterId, {type, ...})` | Lägger till ett fält sist i fönstret och ger det nya fältet med id. `type` är `'text'` (fast text), `'data'` (datafält, kräver `name`) eller `'bitmap'`. Utan `type` blir det datafält om `name` eller `table` anges, annars fast text. Typsnittet ärvs från fönstret, och övriga egenskaper anges som i `set()` |
+| `help('set')`, `help('set', typ)` | Skrivbara egenskaper med typ, enhet och förklaring, för `text`, `data`, `bitmap`, `window`, `frame` eller `header`. Listan byggs från samma definitioner som egenskapspanelen och `set()` |
 | `move(ids, dx, dy)`, `resize(id, b, h)` | Flyttar (med innehåll) och ändrar storlek, i pt |
 | `duplicate(id)`, `remove(ids)`, `reorder(id, 'first'\|'last')` | Duplicerar, tar bort, ändrar ordning |
 | `copy(ids)`, `paste(kopia, målId)` | Kopierar mellan mallar och versioner |
 | `undo()`, `redo()`, `preview(på)`, `warnings()` | Ångra, förhandsvisning, varningar |
 | `mode('design' \| 'preview' \| 'code')` | Byt läge; utan argument nuvarande läge |
 | `template()`, `changed()`, `sql({name, pgm, foretagKod, sprakkod})` | Hämtar mallen som text eller SQL |
+
+**Storlek på fält.** I mallen har ett fält ingen bredd eller höjd. För fast text är `length` bredden i pt och `isLinked` höjden i pt. För ett datafält är `length` längden i tecken och `isLinked` en ja/nej-flagga (länka vid utskrift), och höjden följer typsnittet. `get()` ger därför både `width`/`height` (i pt, så som fältet ritas) och de lagrade värdena i `props`. `set()` och `addField()` tar `width` och `height` i pt som alias: för fast text skrivs de till `length` och `isLinked`, för ett datafält räknas `width` om till tecken och `height` ger fel. En bitmapps storlek kommer från bildfilen och går inte att sätta.
+
+Exempel: lägg en fast text i fotens fönster.
+
+```js
+rtplEditor.addField('window:2.0', { prompt: 'Exempelbolaget AB, Exempelgatan 1', x: 40, y: 745, width: 200 });
+```
 
 Id:n har formen `frame:0`, `window:0.2` och `field:0.2.5` och räknas om när objekt läggs till eller tas bort. Hämta dem igen med `find()` efter sådana ändringar. Fel kastas som undantag med en förklaring, och allt går att ångra.
 

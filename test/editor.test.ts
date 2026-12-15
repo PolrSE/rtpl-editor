@@ -267,6 +267,79 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     assertValid(await ed('template'));
   });
 
+  test('addField: fast text i foten syns i förhandsvisningen, ändrar mallen och går att ångra', async () => {
+    await open(faktura.text);
+    const before = (await ed<any[]>('find', { parent: 'window:2.0' })).length;
+    const f = await ed<any>('addField', 'window:2.0', { prompt: 'Polr AB, Hörnellgatan 4', x: 40, y: 745, width: 200 });
+    assert.equal(f.id, `field:2.0.${before}`);
+    assert.deepEqual([f.kind, f.type, f.prompt, f.x, f.y, f.width, f.parent], ['field', 'fast text', 'Polr AB, Hörnellgatan 4', 40, 745, 200, 'window:2.0']);
+    const props = (await ed<any>('get', f.id)).props;
+    assert.equal(props.length, 200);
+    assert.ok(props.isLinked > 0, 'höjden får ett standardvärde');
+    assert.equal(await ed('changed'), true);
+    const t = assertValid(await ed<string>('template'));
+    assert.ok(t.serialize().includes('"Polr AB, Hörnellgatan 4"'), 'komma i texten citeras');
+    await ed('preview', true);
+    assert.ok(await page.eval<boolean>(`[...document.querySelectorAll('#page .it')].some((e) => e.textContent.includes('Polr AB, Hörnellgatan 4'))`), 'syns i förhandsvisningen');
+    await ed('preview', false);
+    await ed('undo');
+    assert.equal(await ed('template'), faktura.text);
+    assert.equal(await ed('changed'), false);
+  });
+
+  test('addField: datafält, typsnitt och standardvärden', async () => {
+    await open(plock.text);
+    const w = (await ed<any[]>('find', { kind: 'window' }))[0];
+    const f = await ed<any>('addField', w.id, { name: 'artnr', table: 'ar', x: w.x + 10, y: w.y + 2, size: 9, bold: true });
+    assert.equal(f.type, 'datafält');
+    const g = await ed<any>('get', f.id);
+    assert.deepEqual([g.props.length, g.font.size, g.font.bold, g.props.isLinked], [10, 9, true, false]);
+    await ed('set', f.id, { width: 120 });
+    assert.ok((await ed<any>('get', f.id)).props.length > 10, 'width räknas om till tecken');
+    const t = assertValid(await ed<string>('template'));
+    assert.equal(t.version, (await ed<any>('info')).version);
+    await ed('undo'); await ed('undo');
+    assert.equal(await ed('template'), plock.text);
+  });
+
+  test('addField och set: felfall ger tydliga fel och lämnar mallen orörd', async () => {
+    await open(faktura.text);
+    const field = await firstField();
+    assert.match(await edError('addField', 'frame:0', { prompt: 'x' }) ?? '', /fönster-id/);
+    assert.match(await edError('addField', 'window:99.0', { prompt: 'x' }) ?? '', /Hittar inget objekt/);
+    assert.match(await edError('addField', 'window:0.0', { prompt: 'x', bredd: 3 }) ?? '', /Okänd egenskap bredd/);
+    assert.match(await edError('addField', 'window:0.0', { type: 'tabell' }) ?? '', /Okänd typ/);
+    assert.match(await edError('addField', 'window:0.0', { type: 'data' }) ?? '', /behöver name/);
+    assert.match(await edError('set', field.id, { height: 20 }) ?? '', /följer typsnittet/);
+    assert.equal(await ed('template'), faktura.text);
+    assert.equal(await ed('changed'), false);
+  });
+
+  test('set: width och height är alias för length och isLinked på fast text', async () => {
+    await open(faktura.text);
+    const fx = (await ed<any[]>('find', { kind: 'field' })).find((f) => f.type === 'fast text');
+    await ed('set', fx.id, { width: 150, height: 14 });
+    const g = await ed<any>('get', fx.id);
+    assert.deepEqual([g.width, g.height, g.props.length, g.props.isLinked], [150, 14, 150, 14]);
+    await ed('set', fx.id, { length: 90, isLinked: 12 });
+    assert.deepEqual([(await ed<any>('get', fx.id)).width, (await ed<any>('get', fx.id)).height], [90, 12]);
+    assertValid(await ed<string>('template'));
+    await ed('undo'); await ed('undo');
+    assert.equal(await ed('template'), faktura.text);
+  });
+
+  test("help('set') listar skrivbara egenskaper per objekttyp", async () => {
+    const all = await ed<string>('help', 'set');
+    for (const w of ['Fast text', 'Datafält', 'Fönster', 'Ram', 'Mallhuvud', 'isLinked', 'width, height', 'paperWidth (tal, 0,1 mm)']) assert.ok(all.includes(w), w);
+    assert.ok(!all.includes('paintOff'), 'skrivskyddade utelämnas');
+    const text = await ed<string>('help', 'set', 'text');
+    assert.ok(text.length < 1000, `help('set', 'text') ska vara kort (${text.length})`);
+    assert.match(text, /length \(tal\) Bredd \(pt\)/);
+    assert.match(await edError('help', 'set', 'tabell') ?? '', /Okänd objekttyp/);
+    assert.match(await ed<string>('help'), /docs \(öppna mallar\)/);
+    assert.match(await ed<string>('help'), /addField/);
+  });
+
   test('API-raden syns i <main> i alla lägen, och knappen visar help() utan dialogruta', async () => {
     const mainText = () => page.eval<string>(`document.querySelector('main').innerText`);
     const help = await ed<string>('help');

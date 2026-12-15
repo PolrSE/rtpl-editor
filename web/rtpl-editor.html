@@ -4181,7 +4181,8 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     need();
     if (preview()) throw new Error('Förhandsvisningen är skrivskyddad. Anropa rtplEditor.preview(false) först.');
     snapshot();
-    try { fn(); } catch (e) { state.undo.pop(); load(state.tpl.serialize()); throw e; }
+    // Vid fel läses ögonblicksbilden in igen, så att inget halvgjort ligger kvar.
+    try { fn(); } catch (e) { load(state.undo.pop()); throw e; }
     if (structural) load(state.tpl.serialize()); else renderAll();
   };
   const setFont = (font, k, val) => {
@@ -4198,18 +4199,86 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     }
   };
   const ids = (x) => (Array.isArray(x) ? x : [x]);
+  /** Skrivbara egenskaper per objekttyp, ur samma listor som egenskapspanelen och set() använder. */
+  const setHelp = (kind) => {
+    const ver = state.tpl?.version ?? 26;
+    const fake = (ft) => ({ fieldType: ft, isFixedText: ft === FieldType.FixedText, isBitmap: ft === FieldType.Bitmap, version: ver, bool: () => false, int: () => 0 });
+    const TYPE = { int: 'tal', enum: 'kod', yn: 'ja/nej', b01: 'ja/nej', text: 'text' };
+    const PT = new Set(['x', 'y', 'width', 'height']);
+    const line = ([k, label, t, extra = {}]) => `${k} (${TYPE[t]}${PT.has(k) ? ', pt' : extra.unit ? ', ' + extra.unit : ''}) ${label}`;
+    const font = 'Typsnitt: face (text), size (tal, pt), bold, italic, underline (ja/nej), color (#rrggbb).';
+    const kinds = {
+      text: ['Fast text (fieldType 0)', fieldProps(fake(FieldType.FixedText)), 'Alias: width, height (tal, pt) = length och isLinked, som för fast text är bredd och höjd i pt.'],
+      data: ['Datafält (fieldType 1)', fieldProps(fake(FieldType.Data)), 'Alias: width (tal, pt) räknas om till length i tecken. height går inte: höjden följer size.'],
+      bitmap: ['Bitmapp (fieldType 2)', fieldProps(fake(FieldType.Bitmap)), 'width och height går inte: storleken kommer från bildfilen och skalan.'],
+      window: ['Fönster', WINDOW_PROPS, ''], frame: ['Ram', FRAME_PROPS, ''], header: ['Mallhuvud (id header)', HEADER_PROPS, ''],
+    };
+    const keys = kind === undefined ? Object.keys(kinds) : [kind];
+    if (!keys.every((k) => kinds[k])) throw new Error(`Okänd objekttyp ${kind}. Giltiga: ${Object.keys(kinds).join(', ')}.`);
+    const head = kind === undefined ? 'set(id, {egenskap: värde}) och addField(fönsterId, {type, ...}). Typer: tal, kod (heltal), ja/nej (true/false), text. Skrivskyddade utelämnas.\n' : '';
+    return head + keys.map((k) => {
+      const [title, list, alias] = kinds[k];
+      return [title + ': ' + list.filter((p) => !p[3]?.readonly).map(line).join('; ') + '.', alias, k === 'header' ? '' : font].filter(Boolean).join('\n');
+    }).join('\n\n');
+  };
+  const FIELD_TYPE_NAMES = { text: FieldType.FixedText, 'fast text': FieldType.FixedText, data: FieldType.Data, 'datafält': FieldType.Data, bitmap: FieldType.Bitmap, bitmapp: FieldType.Bitmap };
+  /** Ett tomt fält i rätt längd för versionen (33 eller 35 värden), med standardtypsnitt som skrivs över. */
+  const newFieldNode = (ver, ft, nl) => {
+    const fill = ver >= 26 ? ' ,0,' : '';
+    const linked = ft === FieldType.FixedText ? 0 : 'N';
+    const corner = ft === FieldType.Bitmap && ver >= 23 ? 100 : 0;
+    const node = structure(parse(`{,,,0,0,0,Y,N,${linked},N,${fill}N,N,${ft},${nl}0,1,${corner},-1,-13,0,-10,0,0,400,0,0,0,0,3,2,1,34,Arial,0}`)).children[0];
+    if (!node) throw new Error('Kunde inte skapa fältet.');
+    return node;
+  };
+  /** width och height för fält: fast text har bredd och höjd i pt, ett datafält har längd i tecken. */
+  const setFieldSize = (it, k, val) => {
+    const v = it.view, n = Math.round(Number(val));
+    if (!Number.isFinite(n) || n < 1) throw new Error(`${k} anges i pt och ska vara minst 1.`);
+    if (v.isBitmap) throw new Error('En bitmapps storlek kommer från bildfilen och skalan (cornerDiameter, %). width och height går inte att sätta.');
+    if (v.isFixedText) { v.set(k === 'width' ? 'length' : 'isLinked', n); return; }
+    if (k === 'height') throw new Error('Höjden på ett datafält följer typsnittet. Ändra size i stället.');
+    v.set('length', Math.max(1, Math.round(n / avgCharWidth(fontCss(v.font)))));
+  };
+  /**
+   * Skriver egenskaper på ett objekt (it är null för mallhuvudet). Typsnitt först och width/height sist,
+   * så att storleken räknas med rätt typsnitt och fälttyp.
+   */
+  const applyProps = (it, view, values) => {
+    if (values === null || typeof values !== 'object') throw new Error('Värdena anges som ett objekt, t.ex. { bold: true }.');
+    const isField = it?.kind === 'field';
+    const entries = Object.entries(values);
+    const rank = ([k]) => (it && FONT_KEYS.has(k) ? 0 : k === 'fieldType' ? 1 : isField && (k === 'width' || k === 'height') ? 3 : 2);
+    entries.sort((a, b) => rank(a) - rank(b));
+    for (const [k, val] of entries) {
+      if (it && FONT_KEYS.has(k)) { setFont(view.font, k, val); continue; }
+      const list = it ? propList(it) : HEADER_PROPS;
+      if (isField && (k === 'width' || k === 'height')) { setFieldSize(it, k, val); continue; }
+      const p = list.find((x) => x[0] === k);
+      if (!p) throw new Error(`Okänd egenskap ${k}. Giltiga: ${[...list.map((x) => x[0]), ...(isField ? ['width', 'height'] : []), ...(it ? FONT_KEYS : [])].join(', ')}. Se rtplEditor.help('set').`);
+      if (p[3]?.readonly) throw new Error(`${k} är skrivskyddad: värdet sätts av Jeeves.`);
+      const t = p[2];
+      if (it && (k === 'x' || k === 'y')) { const n = Math.round(Number(val)); moveBy(it, k === 'x' ? n - view.int('x') : 0, k === 'y' ? n - view.int('y') : 0); continue; }
+      view.set(k, t === 'yn' ? !!val : t === 'b01' ? (val ? 1 : 0) : t === 'int' || t === 'enum' ? Math.round(Number(val)) : String(val));
+    }
+  };
   const failedToast = (before) => { if (state.undo.length === before) throw new Error($('#toast').textContent || 'Det gick inte.'); };
 
   const api = {
     version: 1,
-    help: () => `rtplEditor ${api.version}: styr mallen exakt. Mått i pt. Id: frame:0, window:0.2, field:0.2.5, header.
+    /** Översikt. help('set') listar skrivbara egenskaper, help('set', 'text') bara för en objekttyp. */
+    help(topic, kind) {
+      if (topic === 'set' || topic === 'addField') return setHelp(kind);
+      if (topic !== undefined) throw new Error("Ämnen: help(), help('set'), help('set', 'text'|'data'|'bitmap'|'window'|'frame'|'header').");
+      return `rtplEditor ${api.version}: styr mallen exakt. Mått i pt. Id: frame:0, window:0.2, field:0.2.5, header.
 Arbetsgång: info() → find({kind, name, table, text, parent}) → get(id) → set(id, {egenskap: värde}) → changed() → preview(true) → sql({name, pgm, foretagKod, sprakkod}).
-Läser bara: help, info, docs, find, get, selection, template, changed, warnings.
-Ändrar mallen (går att ångra): set, move(ids, dx, dy), resize(id, b, h), duplicate, remove, paste(kopia, målId), reorder(id, 'first'|'last'), undo, redo.
-Öppnar mallar: open(text) (ersätter utan att fråga), openOverlay(text, namn), activate(i).
-Ändrar bara vyn: select, copy, preview(på), mode('design'|'preview'|'code'). Förhandsvisningen är skrivskyddad.
-sql() ger SQL som text och kör ingenting. Den slutar med ROLLBACK.
-Typsnitt i set(): face, size, bold, italic, underline, color (#rrggbb). Id ändras efter duplicate, remove och paste: kör find() igen. Fel kastas.`,
+Läser bara: help, info, docs (öppna mallar), find, get, selection, template, changed, warnings.
+Ändrar mallen (går att ångra): set, addField(fönsterId, {type, ...}), move(ids, dx, dy), resize, duplicate, remove, paste, reorder, undo, redo.
+Exempel: addField('window:0.1', {prompt: 'Tack!', x: 40, y: 760, width: 120}) ger fast text, {type: 'data', name, table} datafält.
+Egenskaper: help('set', 'text'|'data'|'window'|'frame'|'header'). Fält tar width/height i pt.
+Öppnar mallar: open(text) (ersätter utan att fråga), openOverlay, activate(i). Ändrar bara vyn: select, copy, preview(på), mode().
+sql() ger SQL som text och kör ingenting. Den slutar med ROLLBACK. Id ändras efter addField, duplicate, remove, paste.`;
+    },
 
     /** Öppnar en mall (kolumnen template ur rtpl). Ersätter de öppna mallarna utan att fråga. */
     open(text, { fileName = '' } = {}) {
@@ -4247,23 +4316,55 @@ Typsnitt i set(): face, size, bold, italic, underline, color (#rrggbb). Id ändr
       if (it.kind !== 'frame') { const f = fontCss(it.view.font); o.font = { face: f.face, size: f.size, bold: f.bold, italic: f.italic, underline: f.underline, color: f.color }; }
       return o;
     },
-    /** Sätter egenskaper, med samma namn som get() ger. X och Y flyttar objektet med sitt innehåll. */
+    /**
+     * Sätter egenskaper, med samma namn som get() ger. X och Y flyttar objektet med sitt innehåll.
+     * För fält går även width och height (pt), som översätts till length och isLinked. Se help('set').
+     */
     set(id, values) {
+      const it = id === 'header' ? null : item(id);
       const view = viewFor(id);
-      const list = propList(id === 'header' ? 'header' : item(id));
-      const types = new Map(list.map(([k, , t]) => [k, t]));
-      const locked = new Set(list.filter((p) => p[3]?.readonly).map((p) => p[0]));
-      edit(() => {
-        for (const [k, val] of Object.entries(values)) {
-          if (id !== 'header' && FONT_KEYS.has(k)) { setFont(view.font, k, val); continue; }
-          if (!types.has(k)) throw new Error(`Okänd egenskap ${k}. Giltiga: ${[...types.keys(), ...(id === 'header' ? [] : FONT_KEYS)].join(', ')}`);
-          if (locked.has(k)) throw new Error(`${k} är skrivskyddad: värdet sätts av Jeeves.`);
-          const t = types.get(k);
-          if (id !== 'header' && (k === 'x' || k === 'y')) { const n = Math.round(Number(val)); moveBy(item(id), k === 'x' ? n - view.int('x') : 0, k === 'y' ? n - view.int('y') : 0); continue; }
-          view.set(k, t === 'yn' ? !!val : t === 'b01' ? (val ? 1 : 0) : t === 'int' || t === 'enum' ? Math.round(Number(val)) : String(val));
-        }
-      });
+      edit(() => applyProps(it, view, values));
       return api.get(id);
+    },
+    /**
+     * Lägger till ett fält sist i ett fönster och ger det nya fältet (som find()).
+     * type: 'text' (fast text), 'data' (datafält) eller 'bitmap'. Utan type blir det datafält om name eller
+     * table anges, annars fast text. Övriga egenskaper som i set(). Typsnittet ärvs från fönstret.
+     */
+    addField(parentId, props = {}) {
+      const win = item(parentId);
+      if (win.kind !== 'window') throw new Error(`addField behöver ett fönster-id, t.ex. window:0.2. ${parentId} är ${kindSv(win)}.`);
+      if (props === null || typeof props !== 'object' || Array.isArray(props)) throw new Error('Egenskaperna anges som ett objekt, t.ex. { prompt: \'Text\', x: 40, y: 700 }.');
+      const { type, ...values } = props;
+      const ft = type === undefined ? ('name' in values || 'table' in values ? FieldType.Data : FieldType.FixedText)
+        : FIELD_TYPE_NAMES[String(type).toLowerCase()];
+      if (ft === undefined) throw new Error(`Okänd typ ${type}. Giltiga: text, data, bitmap.`);
+      if (ft === FieldType.Data && !values.name) throw new Error('Ett datafält behöver name (term) och table.');
+      const wNode = win.node, ver = state.tpl.version;
+      let index = -1;
+      edit(() => {
+        const nl = /\r\n/.test(serialize(wNode)) ? '\r\n' : '\n';
+        const node = newFieldNode(ver, ft, nl);
+        const parts = wNode.parts;
+        let last = -1;
+        parts.forEach((p, i) => { if (p.type === 'node') last = i; });
+        const at = last >= 0 ? last + 1 : parts.at(-1)?.type === 'ws' ? parts.length - 1 : parts.length;
+        parts.splice(at, 0, { type: 'ws', text: nl }, { type: 'node', node });
+        index = structure(wNode).children.indexOf(node);
+        const view = new FieldView(node, ver);
+        const wf = win.view.font, nf = view.font;
+        for (const k of Object.keys(nf.keys)) nf.set(k, wf.get(k));
+        const f = { kind: 'field', view, children: [], parent: win };
+        applyProps(f, view, { x: win.view.int('x'), y: win.view.int('y'), ...values });
+        const has = (...ks) => ks.some((k) => k in values);
+        if (ft === FieldType.FixedText) {
+          if (!has('width', 'length')) view.set('length', Math.max(20, Math.ceil(view.get('prompt').length * avgCharWidth(fontCss(view.font))) + 4));
+          if (!has('height', 'isLinked')) view.set('isLinked', Math.round(fontCss(view.font).size * 1.4));
+        } else if (ft === FieldType.Data && !has('width', 'length')) view.set('length', 10);
+      }, true);
+      const id = `field:${win.path.join('.')}.${index}`;
+      select(id);
+      return brief(state.byId.get(id));
     },
     move(idList, dx = 0, dy = 0) {
       const its = ids(idList).map(item);
