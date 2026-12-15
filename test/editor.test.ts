@@ -710,7 +710,7 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     assert.equal(info.open, true);
     assert.equal((await ed<any[]>('docs')).length, 2, 'överlagringen öppnas med');
     assert.equal(await ed('template'), faktura.text);
-    assert.match(await edError('openExample', 'nej') ?? '', /Finns: faktura, plock/);
+    assert.match(await edError('openExample', 'nej') ?? '', /Finns: faktura, plocklista/);
 
     const names = ['faktnr', 'faktdat', 'forfdat', 'ftgnr', 'kundref'];
     const rows = [] as string[][];
@@ -721,7 +721,7 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     for (const row of rows) { const [a, b] = await Promise.all(row.map((id) => ed<any>('get', id))); assert.equal(a.y, b.y); }
     const d = await ed<string>('diff', 'original', { text: true });
     assert.equal(d.split('\n').length, 8);
-    assert.match(d, /^rad \d+: värde \d+: 153 → 155/);
+    assert.match(d, /^ändrad field:0\.0\.3 fast text "Fakturadatum": y 153 → 155/);
     await ed('undo');
     assert.equal(await ed('diff', 'original', { text: true }), 'Inga skillnader.');
 
@@ -794,6 +794,24 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     const many = await ed<any[]>('get', [box.id, line.id], ['x', 'y']);
     assert.deepEqual(many, [{ id: box.id, x: 375, y: 702 }, { id: line.id, x: 40, y: 760 }]);
     assert.match(await edError('get', box.id, ['nej']) ?? '', /Okänd nyckel nej/);
+  });
+
+  test("diff per objekt och openExample('plock')", async () => {
+    const i = await ed<any>('openExample', 'plock');
+    assert.equal(i.version, 23);
+    const start = await ed<string>('template');
+    const w = (await ed<any[]>('find', { kind: 'window' }))[1];
+    const f = await ed<any>('addBox', w.id, { x: w.x + 10, y: w.y + 1, width: 30, height: 12, radius: 2 });
+    const objs = await ed<any[]>('diff', start, { objects: true });
+    assert.equal(objs.length, 1);
+    assert.deepEqual([objs[0].change, objs[0].id, objs[0].values.frameType, objs[0].values.width], ['tillagd', f.id, 2, 30]);
+    const t = await ed<string>('diff', start, { text: true });
+    assert.match(t, new RegExp(`^tillagd ${f.id.replace(/\./g, '\\.')} fast text: x \\d+, y \\d+, width 30, height 12`));
+    await ed('set', f.id, { width: 40 });
+    assert.match(await ed<string>('diff', start, { text: true }), /width 40/);
+    await ed('undo'); await ed('undo');
+    assert.deepEqual(await ed('diff', start, { objects: true }), []);
+    assert.match(await ed<string>('help', 'set'), /help\('set', 'text' \| 'data'/);
   });
 
   test('set: width och height är alias för length och isLinked på fast text', async () => {

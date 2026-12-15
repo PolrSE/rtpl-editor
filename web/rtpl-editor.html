@@ -4255,6 +4255,24 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     }
     return best;
   };
+  /** Mallhuvud, ramar, fönster och fält i dokumentordning, med egenskaper och typsnitt, för diff per objekt. */
+  const objectList = (tpl) => {
+    const out = [];
+    if (tpl.header) { const props = readProps(tpl.header, HEADER_PROPS); out.push({ id: 'header', type: 'mallhuvud', text: '', props, sig: 'header' + JSON.stringify(props) }); }
+    const frames = tpl.kind === 'overlay' ? [tpl.overlayFrame] : (tpl.copies[Math.min(state.copy, tpl.copies.length - 1)]?.frames ?? []);
+    const add = (kind, view, path, parent) => {
+      const it = { id: `${kind}:${path.join('.')}`, kind, view, path, parent, children: [] };
+      const props = readProps(view, propList(it));
+      // Fast text: length och isLinked är bredd och höjd i pt, så de visas med namnen width och height.
+      if (kind === 'field' && view.isFixedText) { props.width = props.length; props.height = props.isLinked; delete props.length; delete props.isLinked; }
+      if (kind !== 'frame') { const f = fontCss(view.font); Object.assign(props, { face: f.face, size: f.size, bold: f.bold, italic: f.italic, underline: f.underline, color: f.color }); }
+      const v = view, text = kind === 'field' ? (v.isFixedText ? v.get('prompt') : `${v.get('table')}.${v.get('name')}`) : v.get('name');
+      out.push({ id: it.id, type: kindSv(it), text, props, sig: kind + JSON.stringify(props) });
+      return it;
+    };
+    frames.forEach((fr, fi) => { const f = add('frame', fr, [fi], null); fr.windows.forEach((w, wi) => { const wv = add('window', w, [fi, wi], f); w.fields.forEach((fl, li) => add('field', fl, [fi, wi, li], wv)); }); });
+    return out;
+  };
   /** De andra öppna överlagrade mallarnas objekt, bara för läsning. id får suffixet @index (mallens index i docs()). */
   const overlayItems = () => {
     const out = [];
@@ -4380,7 +4398,7 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     addField: "(fönsterId, {prompt | type: 'data', name, table, x, y, width, right, ...}) → nya fältet + warnings; för fast text också textWidth, fieldWidth och fits",
     move: '(id | [id], dx, dy) → [{id, x, y, before, warnings (nya)}], ett ångra-steg. Inuti batch och apply är warnings tom; läs warnings() efteråt',
     spaceRows: '([[ledtext, fält], [ledtext, fält], ...], step, {start}?) → {rows, warnings}; jämnt radavstånd i ett ångra-steg',
-    openExample: "('faktura' | 'plock') → info(); ersätter utan att fråga",
+    openExample: "('faktura' | 'plocklista') → info(); ersätter utan att fråga",
     resize: '(id, bredd, höjd) → objektet',
     duplicate: '(id, {dx, dy}?) → kopian (standard 12 pt ned)',
     remove: '(id | [id]) → info()',
@@ -4393,11 +4411,11 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     snapshots: '() → [{id, name, at, current}]',
     restore: "(id | namn | 'original') → info(); går att ångra",
     forget: '(id | namn) → snapshots(); tar bort en sparad version',
-    diff: "('original' | id | malltext, {text, page}?) → ändrade rader [{line, original, current}], tom lista om lika. Med text true bara de värden som skiljer, i sidor",
+    diff: "('original' | id | malltext, {objects, text, page}?) → ändrade rader [{line, original, current}], tom lista om lika. objects true: per objekt [{change, id, type, text, changes}]. text true: per objekt med egenskapsnamn, en rad var, i sidor",
     undo: '() → info()', redo: '() → info()',
     changed: '() → true om mallen skiljer sig från originalet',
     warnings: '({level, code, id}?) → utan argument text; med ett objekt [{level, code, ids, message}]. Kontrollen: utanför sidan, ram eller fönster, dubbletter, fält som överlappar i samma fönster och fast text bredare än sitt fält. Skrollfönster på samma plats och NoName räknas inte. Avsiktliga överlapp ger rader som börjar med Upplysning',
-    template: '({page}?) → mallens rtpl-text; med page {page, pages, length, text} i bitar om 900 tecken',
+    template: '({page}?) → mallens rtpl-text, kapas ofta av verktyg över 1 000 tecken; med page {page, pages, length, text} i bitar om 900 tecken',
     selection: '() → markerade id', select: '(id | [id]) → markeringen',
     preview: '(på, standard true) → läget. Förhandsvisningen är skrivskyddad: set, move, addField m.fl. kastar tills preview(false)', mode: "('design' | 'preview' | 'code')? → läget",
     open: '(text, {fileName}?) → info(); ersätter utan att fråga, och sparade versioner försvinner', openOverlay: '(text, namn) → info()',
@@ -4419,7 +4437,7 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     };
     const keys = kind === undefined ? Object.keys(kinds) : [kind];
     if (!keys.every((k) => kinds[k])) throw new Error(`Okänd objekttyp ${kind}. Giltiga: ${Object.keys(kinds).join(', ')}.`);
-    const head = kind === undefined ? 'set(id, {egenskap: värde}) och addField(fönsterId, {type, ...}). Typer: tal, kod (heltal), ja/nej (true/false), text. Skrivskyddade utelämnas.\n' : '';
+    const head = kind === undefined ? "set(id, {egenskap: värde}) och addField(fönsterId, {type, ...}). Typer: tal, kod (heltal), ja/nej (true/false), text. Skrivskyddade utelämnas.\nKortare, en objekttyp: help('set', 'text' | 'data' | 'bitmap' | 'window' | 'frame' | 'header').\n" : '';
     return head + keys.map((k) => {
       const [title, list, alias] = kinds[k];
       return [title + ':', ...list.filter((p) => !p[3]?.readonly).map((p) => '- ' + line(p)), alias, k === 'header' ? '' : font].filter(Boolean).join('\n');
@@ -4710,10 +4728,11 @@ open(text) ersätter utan fråga. sql() ger bara text, med ROLLBACK.`;
       failedToast(before);
       return api.selection();
     },
-    /** Öppnar ett av exemplen ('faktura', 'plock') utan att fråga, som open(). */
+    /** Öppnar ett av exemplen ('faktura', 'plocklista', även 'plock') utan att fråga, som open(). */
     openExample(id) {
       noBatch('openExample');
       const ids_ = examples().map((x) => x.id);
+      if (typeof id === 'string' && !ids_.includes(id)) id = ids_.find((x) => x.startsWith(id.toLowerCase())) ?? id;
       if (!ids_.includes(id)) throw new Error(`Okänt exempel ${id}. Finns: ${ids_.join(', ')}.`);
       const lost = state.docs.reduce((n, d, i) => n + (i === state.active ? state.snaps : d.snaps ?? []).length, 0);
       openExample(id, true);
@@ -4855,22 +4874,34 @@ open(text) ersätter utan fråga. sql() ger bara text, med ROLLBACK.`;
      * Raderna som skiljer mot originalet (eller en sparad version): [{line, original, current}], line räknas från 1
      * i nuvarande text (i originalet för borttagna rader). Tom lista när mallen är oförändrad.
      */
-    diff(against = 'original', { text: asText = false, page } = {}) {
+    diff(against = 'original', { text: asText = false, objects: byObject = false, page } = {}) {
       need();
       const base = against === 'original' ? state.original : typeof against === 'string' && against.trimStart().startsWith('{') ? against : state.snaps.find((x) => x.id === against || (x.name && x.name === against))?.text;
       if (base == null) throw new Error(`Ingen sparad version ${against}. Ange 'original', ett id från snapshots() eller en malltext.`);
       const a = base.split(/\r?\n/), b = state.tpl.serialize().split(/\r?\n/);
       const rows = diffLines(a, b).filter((r) => r[0] !== 'eq').map(([op, i, j]) => ({ line: (j >= 0 ? j : i) + 1, original: i >= 0 ? a[i] : null, current: j >= 0 ? b[j] : null }));
-      if (!asText) return rows;
-      if (!rows.length) return 'Inga skillnader.';
-      // Ändrade rader visar bara de kommaseparerade värden som skiljer, med värdets nummer (från 1).
-      const lines = rows.map((r) => {
-        if (r.original == null) return `rad ${r.line} tillagd: ${r.current}`;
-        if (r.current == null) return `rad ${r.line} borttagen: ${r.original}`;
-        const o = r.original.split(','), c = r.current.split(',');
-        const ch = [];
-        for (let k = 0; k < Math.max(o.length, c.length); k++) if (o[k] !== c[k]) ch.push(`värde ${k + 1}: ${o[k] ?? '–'} → ${c[k] ?? '–'}`);
-        return `rad ${r.line}: ${ch.join(', ')}`;
+      if (!asText && !byObject) return rows;
+      // Per objekt: objekten i dokumentordning jämförs med samma radjämförelse, och ändrade objekt visar
+      // egenskaperna som skiljer, med de namn som get() och set() använder.
+      let baseTpl;
+      try { baseTpl = parseTemplate(base); } catch (e) { throw new Error(`Jämförelsetexten går inte att läsa: ${e.message}`); }
+      const A = objectList(baseTpl), B = objectList(state.tpl);
+      const objs = diffLines(A.map((o) => o.sig), B.map((o) => o.sig)).filter((r) => r[0] !== 'eq').map(([op, i, j]) => {
+        const o = A[i], c = B[j];
+        if (op === 'ins') return { change: 'tillagd', id: c.id, type: c.type, text: c.text, values: c.props };
+        if (op === 'del') return { change: 'borttagen', id: o.id, type: o.type, text: o.text, values: o.props };
+        const changes = {};
+        for (const k of new Set([...Object.keys(o.props), ...Object.keys(c.props)])) if (JSON.stringify(o.props[k]) !== JSON.stringify(c.props[k])) changes[k] = [o.props[k], c.props[k]];
+        return { change: 'ändrad', id: c.id, type: c.type, text: c.text, changes };
+      });
+      if (!asText) return objs;
+      if (!objs.length) return 'Inga skillnader.';
+      const show = (v) => (typeof v === 'string' ? `"${v}"` : String(v));
+      const KEEP = ['x', 'y', 'width', 'height', 'length', 'size', 'bold', 'color', 'frameType', 'cornerDiameter'];
+      const lines = objs.map((o) => {
+        const head = `${o.change} ${o.id} ${o.type}${o.text ? ` "${o.text}"` : ''}`;
+        if (o.changes) return `${head}: ${Object.entries(o.changes).map(([k, [f, t]]) => `${k} ${show(f)} → ${show(t)}`).join(', ')}`;
+        return `${head}: ${KEEP.filter((k) => k in o.values).map((k) => `${k} ${show(o.values[k])}`).join(', ')}`;
       });
       const ref = against.trimStart().startsWith('{') ? 'text' : `'${against}'`;
       return paged(lines, page, (n) => `diff(${ref}, {text: true, page: ${n}})`);
