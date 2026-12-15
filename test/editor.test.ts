@@ -36,6 +36,8 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
   /** Som ed, men ger felmeddelandet om anropet kastar (annars null). */
   const edError = (fn: string, ...args: unknown[]) =>
     page.eval<string | null>(`(() => { try { rtplEditor.${fn}(${args.map((a) => JSON.stringify(a)).join(',')}); return null } catch (e) { return e.message } })()`);
+  /** Varningarnas text, i den ordning warnings() ger dem. */
+  const wmsg = () => page.eval<string[]>('rtplEditor.warnings().map((w) => w.message)');
   const open = async (text: string) => { await ed('open', text); assert.equal(await ed('template'), text); };
   const firstField = async () => (await ed<any[]>('find', { kind: 'field' })).find((f) => f.table && f.name && f.name !== 'NoName');
 
@@ -125,7 +127,7 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     const nf = await ed('duplicate', f.id, { dx: 0, dy: 20 });
     assert.equal(nf.name, f.name);
     assert.equal((await ed('info')).fields, before.fields + 1);
-    assert.ok((await ed<string[]>('warnings')).some((x) => x.includes('två gånger')));
+    assert.ok((await wmsg()).some((x) => x.includes('två gånger')));
     assertValid(await ed('template'));
     await ed('undo');
 
@@ -138,7 +140,7 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     const fr = (await ed<any[]>('find', { kind: 'frame' }))[0];
     await ed('duplicate', fr.id);
     assert.equal((await ed('info')).frames, before.frames + 1);
-    assert.ok((await ed<string[]>('warnings')).some((x) => x.includes(`Ramen ${fr.name} finns två gånger`)));
+    assert.ok((await wmsg()).some((x) => x.includes(`Ramen ${fr.name} finns två gånger`)));
     await ed('undo');
 
     assert.equal(await ed('template'), plock.text);
@@ -311,7 +313,7 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     assert.equal(off.y, 900);
     assert.ok(off.warnings.some((w: string) => /utanför sidan/.test(w)), off.warnings.join(' | '));
     assert.ok(off.warnings.some((w: string) => /utanför fönstret rfaktft/.test(w)));
-    assert.ok((await ed<string[]>('warnings')).some((w) => /Långt ner går utanför sidan/.test(w)), 'warnings() fångar det också');
+    assert.ok((await wmsg()).some((w) => /Långt ner går utanför sidan/.test(w)), 'warnings() fångar det också');
     const out = await ed<any>('addField', 'window:2.0', { prompt: 'Över foten', x: 40, y: 650 });
     assert.deepEqual(out.warnings.map((w: string) => /utanför fönstret/.test(w)), [true], 'på sidan men utanför fönstret');
     const d = await ed<any>('addField', 'window:2.0', { name: 'x', table: 'fh', x: 200, y: 750, width: 33 });
@@ -568,12 +570,12 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
   test('varningar: överlappande fält och för bred text, och upplysning för ruta och skugga', async () => {
     for (const ex of [faktura, plock]) {
       await open(ex.text);
-      assert.deepEqual((await ed<string[]>('warnings')).filter((w) => /överlappar|bredare än fältet/.test(w)), [], `${ex.id}: inga falska varningar`);
+      assert.deepEqual((await wmsg()).filter((w) => /överlappar|bredare än fältet/.test(w)), [], `${ex.id}: inga falska varningar`);
     }
     await open(faktura.text);
     const count = () => page.eval<string>(`document.querySelector('#warnCount').textContent`);
     const base = await count();
-    const ws = () => ed<string[]>('warnings');
+    const ws = () => wmsg();
     const over = await ed<any>('addField', 'window:2.0', { prompt: 'Krock', x: 380, y: 706, width: 60 });
     assert.ok(over.warnings.some((w: string) => /Krock.*överlappar.*Netto/.test(w)), over.warnings.join(' | '));
     await ed('undo');
@@ -599,10 +601,10 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     assert.ok(f.length < 1000);
     assert.match(await ed<string>('help'), /help\('format'\)/);
     await open(faktura.text);
-    const before = (await ed<string[]>('warnings')).length;
+    const before = (await wmsg()).length;
     await ed('addField', 'window:2.0', { prompt: 'Kopia', x: 40, y: 760, width: 40 });
     await ed('addField', 'window:2.0', { prompt: 'Kopia', x: 120, y: 760, width: 40 });
-    assert.equal((await ed<string[]>('warnings')).length, before);
+    assert.equal((await wmsg()).length, before);
   });
 
   test('agentstöd: signaturer, exempel, ledtext, before och nya varningar, docs()-namn', async () => {
@@ -858,6 +860,44 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     assert.match(await ed<string>('diff', start, { text: true }), /\d+ × _/);
     assert.equal((await ed<any>('info')).color, 'svartvitt');
     await ed('restore', 'original');
+  });
+
+  test('plattor, kortade datafält, mute, preview med inställningar, fel i batch, rader per sida', async () => {
+    await ed('openExample', 'plock');
+    const w = (await ed<any[]>('find', { kind: 'window' }))[0];
+    const fld = (await ed<any[]>('find', { kind: 'field', parent: w.id })).find((f) => f.table && f.name && f.name !== 'NoName');
+    const plate = await ed<any>('addField', w.id, { prompt: 'gggggg', x: fld.x - 2, y: fld.y, width: 60, height: 12, face: 'Webdings', size: 12 });
+    const fills = await ed<any[]>('warnings', { code: 'fill' });
+    assert.ok(fills.length >= 1 && fills.every((x) => x.level === 'info' && x.ids.includes(plate.id)), JSON.stringify(fills));
+    assert.deepEqual((await ed<any[]>('warnings', { code: 'overlap' })).filter((x) => x.ids.includes(plate.id)), []);
+    await ed('undo');
+
+    const before = (await ed<any>('get', fld.id)).props.length;
+    await ed('set', fld.id, { length: Math.max(1, before - 3) });
+    const sh = await ed<any[]>('warnings', { code: 'shortened' });
+    assert.equal(sh.length, 1);
+    assert.deepEqual([sh[0].level, sh[0].ids[0]], ['warning', fld.id]);
+    assert.deepEqual(await ed('mute', 'shortened'), ['shortened']);
+    assert.equal((await ed<any[]>('warnings', { code: 'shortened' }))[0].level, 'info');
+    assert.deepEqual(await ed('mute', null), []);
+    await ed('undo');
+    assert.deepEqual(await ed('warnings', { code: 'shortened' }), []);
+    assert.ok(Array.isArray(await ed('warnings')) && (await ed<any[]>('warnings')).every((x) => typeof x === 'object'));
+
+    const r = await ed<any>('preview', true, { rows: 3, data: { [fld.name]: 'Testvärde' }, zoom: 1 });
+    assert.deepEqual(r, { preview: true, rows: 3, zoom: 1 });
+    const shown = await page.eval<string>(`document.querySelector('#page [data-id="${fld.id}"]').textContent`);
+    assert.equal(shown, 'Testvärde'.slice(0, Math.max(1, before)));
+    await ed('preview', false);
+
+    const err = await edError('batch', undefined);
+    assert.match(err ?? '', /batch\(\) tar en funktion/);
+    const msg = await page.eval<string>(`(() => { try { rtplEditor.batch(() => { rtplEditor.set('${fld.id}', {x: 1}); rtplEditor.set('${fld.id}', {prompt: 'a{b'}); }) } catch (e) { return e.message } })()`);
+    assert.match(msg, /oförändrad: anrop 2 i batch, set\("field:[\d.]+", \{"prompt":"a\{b"\}\): /);
+    assert.equal(await ed('changed'), false, 'batch rullade tillbaka');
+
+    const rpp = (await ed<any>('info')).rowsPerPage;
+    assert.ok(rpp.length >= 1 && rpp.every((x: any) => x.rows > 0), JSON.stringify(rpp));
   });
 
   test('set: width och height är alias för length och isLinked på fast text', async () => {

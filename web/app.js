@@ -373,6 +373,8 @@ function sampleValue(v, row) {
   // Termen avgör i första hand. Justeringen gissar bara belopp när termen inte säger något,
   // så att ett högerställt kundnummer fortfarande visar ett nummer.
   const amount = () => fit((1234.5 * n).toLocaleString('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  if (/page|sida|sidnr/.test(name)) return fit('1');
+  if (/lagpl|plats|hylla|location|^bin/.test(name)) return fit(`A-${String(10 + n).padStart(2, '0')}-03`);
   if (/ant|qty|kvant|st$/.test(name)) return fit(String(n * 4));
   if (/belopp|pris|summa|moms|netto|brutto|kost|amount|price|total/.test(name)) return amount();
   if (/postnr|zip/.test(name)) return fit('931 30');
@@ -604,7 +606,9 @@ function renderItem(it, parentGeom, z, overlay = false, row = 0) {
   if (it.kind === 'field') {
     const f = fontCss(v.font);
     el.classList.add(v.isFixedText ? 'fixed' : v.isBitmap || (preview() && isDataBmp(v)) ? 'bmp' : 'data');
-    style += `font:${f.italic ? 'italic ' : ''}${f.bold ? 700 : 400} ${f.size * z}px "${f.face}";color:${v.isFixedText || preview() ? f.color : ''};`;
+    style += `font:${f.italic ? 'italic ' : ''}${f.bold ? 700 : 400} ${f.size * z}px "${f.face}";color:${v.isFixedText || preview() || f.color.toLowerCase() !== '#000000' ? f.color : ''};`;
+    // Datafält med svart text visas blå i designläget så att de skiljer sig från fast text. En annan färg visas som den är,
+    // annars försvinner t.ex. vit text på en mörk platta.
     style += `text-align:${v.bool('leftJustification') || v.isFixedText ? 'left' : 'right'};`;
     if (f.underline) style += 'text-decoration:underline;';
     style += borderCss(v, z);
@@ -822,6 +826,20 @@ function renderPage() {
  * skrollfönstrets plats tills ramen är full.
  * Fönster för sidbrytning (namn med "pagebreak") och delsummor (skrolltyp 101/102) hoppas över.
  */
+/**
+ * Ungefär hur många rader skrollfönstren i ramen får plats med på en sida: från det översta skrollfönstret till
+ * ramens underkant, med en rad = alla ramens skrollfönster efter varandra. null när ramen saknar skrollfönster.
+ */
+function rowsPerPage(fr) {
+  const fg = realGeom(fr);
+  const outside = (g) => g.x >= fg.x + fg.w || g.x + g.w <= fg.x || g.y >= fg.y + fg.h || g.y + g.h <= fg.y;
+  const flow = fr.children.filter((w) => [1, 2].includes(w.view.int('scrollType')) && !w.view.bool('invisible')
+    && !/pagebreak/i.test(w.view.get('name')) && !outside(realGeom(w)));
+  if (!flow.length) return null;
+  const top = Math.max(fg.y, Math.min(...flow.map((w) => realGeom(w).y)));
+  const per = flow.reduce((n, w) => n + realGeom(w).h + w.view.int('spaceBeforeAllButFirst'), 0);
+  return per > 0 ? Math.max(0, Math.floor((fg.y + fg.h - top) / per)) : null;
+}
 function renderFlow(page, z) {
   const rows = Math.max(1, +$('#previewRows').value || 1);
   for (const fr of state.items.filter((i) => i.kind === 'frame')) {
@@ -1017,6 +1035,25 @@ function warnFixes(kind, it) {
 let warnList = [];
 /** Alla varningar och upplysningar från senaste renderWarnings, för rtplEditor.warnings({...}). */
 let warnAll = [];
+/** Varningskoder som rtplEditor.mute() gjort till upplysningar. Gäller bara sidan, sparas inte. */
+const mutedCodes = new Set();
+/** Datafältens längd i originalet (tabell.term → tecken), för varningen om kortade fält. */
+let origLen = { text: null, map: new Map() };
+function originalLengths() {
+  if (origLen.text === state.original) return origLen.map;
+  const map = new Map();
+  try {
+    const t = parseTemplate(state.original);
+    const walk = (fr) => fr.windows.forEach((w) => w.fields.forEach((f) => {
+      if (f.isFixedText || f.isBitmap) return;
+      const k = `${f.get('table')}.${f.get('name')}`.toLowerCase();
+      if (!map.has(k) || f.int('length') > map.get(k)) map.set(k, f.int('length'));
+    }));
+    if (t.kind === 'overlay') walk(t.overlayFrame); else t.copies.forEach((c) => c.frames.forEach(walk));
+  } catch { /* originalet går inte att läsa: ingen jämförelse */ }
+  origLen = { text: state.original, map };
+  return map;
+}
 /** Varningar per objekt-id, från senaste genomgången. Visas som markering på sidan och i trädet. */
 let warnById = new Map();
 function markWarnings() {
@@ -1072,6 +1109,9 @@ function renderWarnings() {
   // En tom ruta (fast text utan text men med ram) och en skugga (samma text förskjuten högst 3 pt) ger bara en upplysning.
   const fieldName = (f) => f.view.isFixedText ? (f.view.get('prompt').trim() ? `“${f.view.get('prompt')}”` : `tom ruta ${f.id}`) : `${f.view.get('table')}.${f.view.get('name')}`;
   const isBox = (f) => f.view.isFixedText && !f.view.get('prompt').trim() && f.view.int('frameType') > 0;
+  // Platta eller linje: fast text i ett symboltypsnitt (t.ex. Webdings "g", en fylld ruta) eller bara understreck.
+  // Text ovanpå en sådan är nästan alltid avsiktlig.
+  const isFill = (f) => f.view.isFixedText && f.view.get('prompt').trim() !== '' && (/^(webdings|wingdings[ 23]*|marlett|symbol)$/i.test(fontCss(f.view.font).face.trim()) || /^_+$/.test(f.view.get('prompt').trim()));
   for (const win of state.items.filter((i) => i.kind === 'window' && !isHidden(i))) {
     const fs = win.children.filter((f) => !isHidden(f) && !f.view.isBitmap && !isDataBmp(f.view));
     const geo = new Map(fs.map((f) => [f, realGeom(f)]));
@@ -1085,9 +1125,10 @@ function renderWarnings() {
       const ix = Math.min(ga.x + ga.w, gb.x + gb.w) - Math.max(ga.x, gb.x), iy = Math.min(ga.y + ga.h, gb.y + gb.h) - Math.max(ga.y, gb.y);
       if (ix <= 1 || iy <= 1) continue;
       const shadow = fa.view.isFixedText && fb.view.isFixedText && fa.view.get('prompt') === fb.view.get('prompt') && Math.abs(ga.x - gb.x) <= 3 && Math.abs(ga.y - gb.y) <= 3;
-      if (isBox(fa) || isBox(fb) || shadow) {
-        const why = shadow ? 'ser ut som en skugga' : 'ligger i en ruta';
-        w.push({ text: `Upplysning: ${fieldName(fb)} överlappar ${fieldName(fa)} och ${why}, troligen avsiktligt`, msg: `överlappar ${fieldName(fa)}, ${why}`, it: fb, other: fa, kind: shadow ? 'shadow' : 'box', info: true });
+      if (isBox(fa) || isBox(fb) || shadow || isFill(fa) || isFill(fb)) {
+        const fill = !shadow && !isBox(fa) && !isBox(fb);
+        const why = shadow ? 'ser ut som en skugga' : fill ? 'ligger på en platta eller linje' : 'ligger i en ruta';
+        w.push({ text: `Upplysning: ${fieldName(fb)} överlappar ${fieldName(fa)} och ${why}, troligen avsiktligt`, msg: `överlappar ${fieldName(fa)}, ${why}`, it: fb, other: fa, kind: shadow ? 'shadow' : fill ? 'fill' : 'box', info: true });
       } else w.push({ text: `Fältet ${fieldName(fb)} överlappar ${fieldName(fa)} i fönstret ${win.view.get('name')}`, msg: `överlappar ${fieldName(fa)}`, it: fb, other: fa, kind: 'overlap' });
     }
   }
@@ -1099,12 +1140,21 @@ function renderWarnings() {
       if (!inside(realGeom(it), realGeom(it.parent))) w.unshift({ text: `${it.kind === 'field' ? 'Fältet' : 'Fönstret'} ${itemLabel(it)} sticker ut ur ${it.parent.kind === 'frame' ? 'ramen' : 'fönstret ' + it.parent.view.get('name')}`, msg: `sticker ut ur ${it.parent.kind === 'frame' ? 'ramen' : 'fönstret'}`, it, kind: 'parent' });
     }
   }
+  // Datafält som blivit kortare än i originalet kan kapa värden vid utskrift.
+  const orig = originalLengths();
+  for (const it of state.items) {
+    if (it.kind !== 'field' || it.view.isFixedText || it.view.isBitmap || isPlaceholder(it)) continue;
+    const was = orig.get(`${it.view.get('table')}.${it.view.get('name')}`.toLowerCase()), now = it.view.int('length');
+    if (was && now < was) w.push({ text: `Fältet ${it.view.get('table')}.${it.view.get('name')} är ${now} tecken men var ${was} i originalet. Längre värden kapas vid utskrift`, msg: `kortare än i originalet, ${now} mot ${was} tecken`, it, kind: 'shortened' });
+  }
   // Färg i en mall som skrivs ut svartvitt (PrinterColor 1) blir grå eller svart.
   if (tpl.header?.int('printerColor') === 1) {
     const col = state.items.filter((i) => i.kind === 'field' && !isHidden(i) && fontCss(i.view.font).color.toLowerCase() !== '#000000');
     if (col.length) w.push({ text: `Upplysning: mallen skrivs ut i svartvitt (printerColor 1), så ${col.length === 1 ? 'färgen på 1 fält' : `färgen på ${col.length} fält`} blir grå eller svart`, msg: 'färgad text i svartvit mall', it: col[0], kind: 'color', info: true });
   }
-  // Upplysningar räknas inte och markerar inget på sidan, och de listas efter varningarna.
+  // Upplysningar räknas inte och markerar inget på sidan, och de listas efter varningarna. Tystade koder
+  // (rtplEditor.mute) blir upplysningar.
+  for (const x of w) if (x.kind && mutedCodes.has(x.kind)) x.info = true;
   const warns = w.filter((x) => !x.info), infos = w.filter((x) => x.info);
   warnById = new Map();
   for (const x of warns) if (x.it) warnById.set(x.it.id, [...(warnById.get(x.it.id) ?? []), x.text]);
@@ -3085,9 +3135,11 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
   /** Kör en ändring och ger varningarna som tillkom (som text, ur warnings()). Inuti batch tomt: mellanlägen räknas inte. */
   const withNewWarnings = (fn) => {
     if (batching) { fn(); return []; }
-    const before = new Set(api.warnings());
+    // Svaren från set och move har varningarna som text; hela objekten finns i warnings().
+    const msgs = () => api.warnings().map((w) => w.message);
+    const before = new Set(msgs());
     fn();
-    return api.warnings().filter((w) => !before.has(w));
+    return msgs().filter((w) => !before.has(w));
   };
   const propList = (it) => it === 'header' ? HEADER_PROPS : it.kind === 'frame' ? FRAME_PROPS : it.kind === 'window' ? WINDOW_PROPS : fieldProps(it.view);
   const viewFor = (id) => (id === 'header' ? (need(), state.tpl.header ?? (() => { throw new Error('En överlagrad mall har inget mallhuvud.'); })()) : item(id).view);
@@ -3158,7 +3210,7 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
   /** En rad per metod: anrop och vad den ger. help('api') listar alla, help('<metod>') en. */
   const SIGS = {
     help: "(ämne?, sida?) → text. Ämnen: 'api', en metod, 'exempel', 'set', 'format'. Långa svar delas i sidor: help('api', 2)",
-    info: '() → typ, version, namn, antal ramar/fönster/fält, changed, markering, color (färg eller svartvitt i utskrift). Utan öppen mall: autosave med changed och example. Mellanversioner autosparas aldrig',
+    info: '() → typ, version, namn, antal ramar/fönster/fält, changed, markering, color (färg eller svartvitt i utskrift), rowsPerPage [{frame, rows}]: ungefär hur många rader skrollfönstren får plats med per sida. Utan öppen mall: autosave med changed och example. Mellanversioner autosparas aldrig',
     docs: '() → öppna mallar [{index, active, name, kind}]',
     activate: '(index) → byter aktiv mall, ger info()',
     layout: '({parent, kind, all, overlays, text}?) → alla objekt [{id, type, text, x, y, w, h, size, color}]. Med text true en rad per objekt. Överlagrade mallar med overlays true (id slutar på @index, bara läsa), NoName med all true',
@@ -3168,6 +3220,7 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     set: '(id, {egenskap: värde}) → get(id) plus before {x, y, width, height} och warnings (bara nya). right: högerkant i pt, pad: luft i pt för fast text',
     addLine: '(fönsterId, {x, y, width, color, size}) → färgad linje av understreck, som addField. y är strecket (ungefär), fältet läggs en teckenhöjd högre. I en svartvit mall blir färgen grå',
     addBox: '(fönsterId, {x, y, width, height, radius}) → ruta (tom fast text med ram, alltid svart), som addField',
+    mute: "(kod | [kod] | null) → tystade koder. Gör en varningskod till upplysning (räknas och markeras inte), t.ex. mute('overlap'). mute(null) slår på allt igen. Gäller tills sidan laddas om",
     lastError: '() → {method, message, at} för senaste felet, eller null. Använd när verktyget inte visar felmeddelandet',
     addField: "(fönsterId, {prompt | type: 'data', name, table, x, y, width, right, ...}) → nya fältet + warnings; för fast text också textWidth, fieldWidth och fits",
     move: '(id | [id], dx, dy) → [{id, x, y, before, warnings (nya)}], ett ångra-steg. Inuti batch och apply är warnings tom; läs warnings() efteråt',
@@ -3188,10 +3241,10 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     diff: "('original' | id | malltext, {objects, text, page}?) → ändrade rader [{line, original, current}], tom lista om lika. objects true: per objekt [{change, id, type, text, changes}]. text true: per objekt med egenskapsnamn, en rad var, i sidor",
     undo: '() → info()', redo: '() → info()',
     changed: '() → true om mallen skiljer sig från originalet',
-    warnings: "({level: 'warning' | 'info', code, id, text, page}?) → utan argument text; med ett objekt [{level, code, ids, message}], med text true en rad per varning i sidor. Överlapp under 1 pt räknas inte. Kontrollen: utanför sidan, ram eller fönster, dubbletter, fält som överlappar i samma fönster och fast text bredare än sitt fält. Skrollfönster på samma plats och NoName räknas inte. Avsiktliga överlapp ger rader som börjar med Upplysning. Färgad text i en svartvit mall ger code color",
+    warnings: "({level: 'warning' | 'info', code, id, text, page}?) → alltid [{level, code, ids, message}]; med text true i stället en rad per varning, i sidor. Koder: page, parent, dup, wide, overlap, shortened (datafält kortare än i originalet), box, fill (text på platta eller linje), shadow, color, general. Överlapp under 1 pt räknas inte. Kontrollen: utanför sidan, ram eller fönster, dubbletter, fält som överlappar i samma fönster och fast text bredare än sitt fält. Skrollfönster på samma plats och NoName räknas inte. Avsiktliga överlapp ger rader som börjar med Upplysning. Färgad text i en svartvit mall ger code color",
     template: '({page}?) → mallens rtpl-text, kapas ofta av verktyg över 1 000 tecken; med page {page, pages, length, text} i bitar om 900 tecken',
     selection: '() → markerade id', select: '(id | [id]) → markeringen',
-    preview: '(på, standard true) → läget. Förhandsvisningen är skrivskyddad: set, move, addField m.fl. kastar tills preview(false)', mode: "('design' | 'preview' | 'code')? → läget",
+    preview: '(på, {rows, data, zoom}?) → läget; med inställningar {preview, rows, zoom}. data: {term: värde eller [värde per rad]}, sparas inte. Förhandsvisningen är skrivskyddad: set, move, addField m.fl. kastar tills preview(false)', mode: "('design' | 'preview' | 'code')? → läget",
     open: '(text, {fileName}?) → info(); ersätter utan att fråga, och sparade versioner försvinner', openOverlay: '(text, namn) → info()',
     sql: '({name, pgm, foretagKod, sprakkod}) → UPDATE-text som slutar med ROLLBACK',
   };
@@ -3347,6 +3400,7 @@ Fel kastas med förklaring; syns den inte, läs lastError(). Långa svar delas i
         frames: state.items.filter((i) => i.kind === 'frame').length, windows: state.items.filter((i) => i.kind === 'window').length,
         fields: state.items.filter((i) => i.kind === 'field').length, changed: api.changed(), preview: preview(), selection: api.selection(),
         ...(t.header ? { color: t.header.int('printerColor') === 2 ? 'färg' : 'svartvitt' } : {}),
+        rowsPerPage: state.items.filter((i) => i.kind === 'frame').map((fr) => ({ frame: fr.view.get('name'), rows: rowsPerPage(fr) })).filter((x) => x.rows !== null),
       };
     },
     /** Söker objekt. Alla villkor är valfria; name, table och text matchar delsträngar utan hänsyn till skiftläge. */
@@ -3729,11 +3783,11 @@ Fel kastas med förklaring; syns den inte, läs lastError(). Långa svar delas i
      * Utan argument: varningarna som text (som tidigare). Med ett objekt: [{level, code, ids, message}], filtrerat på
      * level ('warning' | 'info'), code och id. Koder: page, parent, dup, wide, overlap, box, shadow, general.
      */
-    warnings(opts) {
+    warnings(opts = {}) {
       need();
-      if (opts === undefined) return [...document.querySelectorAll('#warnings > div')].map((d) => d.classList.contains('go') ? d.title.split('\n')[0] : d.textContent.replace(/^•\s*/, ''));
       if (opts === null || typeof opts !== 'object') throw new Error("Ange filtret som ett objekt, t.ex. warnings({level: 'warning'}).");
       const { level, code, id, text: asText = false, page } = opts;
+      if (code !== undefined && typeof code !== 'string') throw new Error("code anges som text, t.ex. warnings({code: 'overlap'}).");
       if (level !== undefined && !['warning', 'info'].includes(level)) throw new Error("level ska vara 'warning' eller 'info'.");
       const list = warnAll.map((x) => ({ level: x.info ? 'info' : 'warning', code: x.kind ?? 'general', ids: [x.it?.id, x.other?.id].filter(Boolean), message: x.text ?? String(x) }))
         .filter((x) => (!level || x.level === level) && (!code || x.code === code) && (!id || x.ids.includes(id)));
@@ -3742,8 +3796,23 @@ Fel kastas med förklaring; syns den inte, läs lastError(). Långa svar delas i
       const f = [level && `level: '${level}'`, code && `code: '${code}'`, id && `id: '${id}'`].filter(Boolean);
       return paged(list.map((x) => `${x.level} ${x.code} ${x.ids.join(' ')}: ${x.message.replace(/^Upplysning: /, '')}`), page, (n) => `warnings({${[...f, 'text: true', `page: ${n}`].join(', ')}})`);
     },
-    preview(on = true) {
+    /**
+     * Förhandsvisning av eller på. opts: rows (exempelrader i skrollfönster), data ({term eller tabell.term: värde
+     * eller lista värden per rad}, gäller tills sidan laddas om och sparas inte) och zoom (1 = 100 %).
+     */
+    preview(on = true, opts) {
+      if (opts !== undefined) {
+        if (opts === null || typeof opts !== 'object') throw new Error('Ange inställningarna som ett objekt, t.ex. preview(true, {rows: 12}).');
+        const { rows, data, zoom } = opts;
+        if (rows !== undefined) $('#previewRows').value = String(Math.min(50, Math.round(num('rows', rows, 1))));
+        if (data !== undefined) {
+          if (data === null || typeof data !== 'object' || Array.isArray(data)) throw new Error("data anges som ett objekt, t.ex. {ftgnamn: 'AB Exempel', artnr: ['100', '200']}.");
+          for (const [k, v] of Object.entries(data)) sampleMap.set(k.trim().toLowerCase(), [v].flat().map(String));
+        }
+        if (zoom !== undefined) setZoom(num('zoom', zoom, 0.25));
+      }
       setMode(on ? 'preview' : 'design');
+      if (opts !== undefined) { renderPage(); renderStatus(); return { preview: preview(), rows: +$('#previewRows').value, zoom: state.zoom }; }
       return preview();
     },
     /** Byter läge: 'design', 'preview' eller 'code'. Utan argument: nuvarande läge. */
@@ -3755,15 +3824,32 @@ Fel kastas med förklaring; syns den inte, läs lastError(). Långa svar delas i
     activate(i) { noBatch('activate'); if (!state.docs[i]) throw new Error(`Ingen mall med index ${i}.`); activate(i); return api.info(); },
   };
   // Senaste felet sparas, eftersom vissa webbläsarverktyg visar ett kastat fel som "failed" utan meddelande.
-  let lastErr = null;
+  // Fel från ett anrop direkt i batch(fn) får anropets nummer, metod och argument, så att man ser vilket som föll.
+  let lastErr = null, depth = 0, batchCalls = 0, inBatch = false;
+  const argText = (args) => { const t = args.map((a) => { try { return JSON.stringify(a); } catch { return String(a); } }).join(', '); return t.length > 120 ? `${t.slice(0, 117)}…` : t; };
   for (const [k, fn] of Object.entries(api)) {
     if (typeof fn !== 'function') continue;
     api[k] = function (...args) {
-      try { return fn.apply(this, args); } catch (e) { lastErr = { method: k, message: e.message, at: new Date().toISOString() }; throw e; }
+      depth++;
+      const top = k === 'batch' && depth === 1 && !batching;
+      if (top) { inBatch = true; batchCalls = 0; }
+      const n = inBatch && depth === 2 ? ++batchCalls : 0;
+      try { return fn.apply(this, args); } catch (e) {
+        if (n && e instanceof Error && !e.tagged) { e.message = `anrop ${n} i batch, ${k}(${argText(args)}): ${e.message}`; e.tagged = true; }
+        lastErr = { method: k, message: e.message, at: new Date().toISOString() };
+        throw e;
+      } finally { depth--; if (top) inBatch = false; }
     };
   }
   /** Senaste felet från ett API-anrop: {method, message, at}, eller null. */
   api.lastError = () => lastErr;
+  /** Gör varningskoder till upplysningar, eller slår på alla igen med null. */
+  api.mute = (codes) => {
+    if (codes === null) mutedCodes.clear();
+    else for (const c of [codes].flat()) { if (typeof c !== 'string' || !c) throw new Error("Ange en kod, t.ex. mute('overlap'), eller null."); mutedCodes.add(c); }
+    if (state.tpl) renderWarnings();
+    return [...mutedCodes];
+  };
   window.rtplEditor = api;
 })();
 
