@@ -208,8 +208,10 @@ function snapshot() {
   state.redo = [];
 }
 function change(fn, { structural = false } = {}) {
+  const redo = state.redo;
   snapshot();
-  try { fn(); } catch (e) { state.undo.pop(); toast(e.message); return; }
+  // Vid fel: läs in mallen som den var och behåll gör om-historiken, som snapshot() annars tömmer.
+  try { fn(); } catch (e) { load(state.undo.pop()); state.redo = redo; toast(e.message); return; }
   if (structural) load(state.tpl.serialize());
   else renderAll();
 }
@@ -1346,19 +1348,22 @@ const helpText = (key) => HELP[`${helpKind}.${key}`] ?? HELP[key] ?? '';
 const helpBtn = (key, unknown = false, na = '') => { let t = helpText(key); if (t && unknown) t += '\n\nBetydelsen är inte säkert verifierad.'; if (na) t = (t ? t + '\n\n' : '') + na + '. Värdet ligger kvar i mallen.'; return t ? `<button type="button" class="help" data-help="${esc(t)}" aria-label="Förklaring"></button>` : ''; };
 
 // [nyckel, etikett, typ, extra]  typ: text | int | yn (Y/N) | b01 (0/1) | enum
+// Minsta värde som set() godtar. x, y, offset och utskriftskvalitet får vara negativa och har ingen gräns.
+// Gränserna gäller bara nya värden: en mall som redan har ett lägre värde öppnas och sparas oförändrad.
+const MIN0 = { min: 0 }, MIN1 = { min: 1 };
 const FRAME_PROPS = [
-  ['name', 'Namn', 'text'], ['x', 'X', 'int'], ['y', 'Y', 'int'], ['width', 'Bredd', 'int'], ['height', 'Höjd', 'int'],
-  ['frameType', 'Ram vid utskrift', 'enum'], ['penSize', 'Linjetjocklek', 'int'], ['cornerDiameter', 'Hörnradie', 'int'],
+  ['name', 'Namn', 'text'], ['x', 'X', 'int'], ['y', 'Y', 'int'], ['width', 'Bredd', 'int', MIN1], ['height', 'Höjd', 'int', MIN1],
+  ['frameType', 'Ram vid utskrift', 'enum'], ['penSize', 'Linjetjocklek', 'int', MIN0], ['cornerDiameter', 'Hörnradie', 'int', MIN0],
   ['continuation', 'Fortsättningsram (sätts vid generering)', 'yn', { unknown: true }],
 ];
 const WINDOW_PROPS = [
   ['name', 'Namn', 'text'], ['prompt', 'Beskrivning', 'text'],
-  ['x', 'X', 'int'], ['y', 'Y', 'int'], ['width', 'Bredd', 'int'], ['height', 'Höjd', 'int'],
+  ['x', 'X', 'int'], ['y', 'Y', 'int'], ['width', 'Bredd', 'int', MIN1], ['height', 'Höjd', 'int', MIN1],
   ['scrollType', 'Skrolltyp', 'enum'], ['spaceBeforeFirst', 'Offset första', 'int'], ['spaceBeforeAllButFirst', 'Offset övriga', 'int'],
   ['scaling', 'Skalning', 'b01'], ['userPageBreak', 'Generera sidbrytning', 'b01'],
   ['newPage', 'Ny sida före ramen', 'yn'], ['invisible', 'Osynligt', 'yn'], ['level', 'Nivå (0–7)', 'int', { readonly: true }],
   ['paintOff', 'PaintOff (räknas om vid inläsning)', 'int', { unknown: true, readonly: true }],
-  ['frameType', 'Ram vid utskrift', 'enum'], ['penSize', 'Linjetjocklek', 'int'], ['cornerDiameter', 'Hörnradie', 'int'],
+  ['frameType', 'Ram vid utskrift', 'enum'], ['penSize', 'Linjetjocklek', 'int', MIN0], ['cornerDiameter', 'Hörnradie', 'int', MIN0],
 ];
 function fieldProps(v) {
   const fixed = v.isFixedText, na = imageNa(v), naX = na ? { na } : {};
@@ -1367,24 +1372,25 @@ function fieldProps(v) {
     fixed ? ['prompt', 'Text', 'text'] : ['name', 'Term', 'text'],
   ];
   if (!fixed) p.push(['table', 'Tabell', 'text'], ['prompt', v.isBitmap ? 'Sökväg (BMP)' : 'Ledtext', 'text']);
-  p.push(['x', 'X', 'int'], ['y', 'Y', 'int'], ['length', fixed ? 'Bredd (pt)' : 'Längd (tecken)', 'int']);
-  if (fixed) p.push(['isLinked', 'Höjd (pt)', 'int']);
+  // Datafält: längd 0 är tillåten (NoName behåller den, andra blir 1 i Jeeves). Fast text med höjd 0 ritas i typsnittets höjd.
+  p.push(['x', 'X', 'int'], ['y', 'Y', 'int'], ['length', fixed ? 'Bredd (pt)' : 'Längd (tecken)', 'int', fixed ? MIN1 : MIN0]);
+  if (fixed) p.push(['isLinked', 'Höjd (pt)', 'int', MIN0]);
   else p.push(['leftJustification', 'Vänsterjusterad', 'yn', naX], ['isLinked', 'Länka vid utskrift', 'yn'],
     ['suppressOnZero', 'Undertryck vid noll', 'yn'], ['clipText', 'Klipp text vid utskrift', 'yn', naX],
-    ['decimalControl', 'Decimalnollekontroll', 'int', naX]);
+    ['decimalControl', 'Decimalnollekontroll', 'int', { ...naX, min: -1 }]);
   p.push(['invisible', 'Osynligt', 'yn']);
   // UseAsBmp läses bara för datafält (FieldType 1). En bitmapp är redan en bild.
   if (!fixed) p.push(['useAsBmp', 'Bitmappsfält', 'yn', v.isBitmap ? { na: 'Används inte för bitmappar: flaggan gäller bara datafält' } : {}]);
-  p.push(['frameType', 'Ram vid utskrift', 'enum'], ['penSize', 'Linjetjocklek', 'int'],
-    ['cornerDiameter', v.isBitmap && v.version >= 23 ? 'Bildskala' : 'Hörnradie', 'int', v.isBitmap && v.version >= 23 ? { unit: '%' } : {}]);
+  p.push(['frameType', 'Ram vid utskrift', 'enum'], ['penSize', 'Linjetjocklek', 'int', MIN0],
+    ['cornerDiameter', v.isBitmap && v.version >= 23 ? 'Bildskala' : 'Hörnradie', 'int', v.isBitmap && v.version >= 23 ? { unit: '%', min: 1 } : MIN0]);
   if (v.version >= 26) p.push(['fillChar', 'Utfyllnadstecken', 'text', naX], ['fillRight', 'Fyll till höger', 'b01', naX]);
   return p;
 }
 const HEADER_PROPS = [
-  ['printerName', 'Skrivare', 'text'], ['orientation', 'Orientering', 'enum'], ['paperSize', 'Pappersformat', 'enum'],
-  ['paperWidth', 'Pappersbredd', 'int', { unit: '0,1 mm' }], ['paperLength', 'Papperslängd', 'int', { unit: '0,1 mm' }], ['paperTray', 'Fack', 'int'],
+  ['printerName', 'Skrivare', 'text'], ['orientation', 'Orientering', 'enum'], ['paperSize', 'Pappersformat', 'enum', { open: true, min: 1 }],
+  ['paperWidth', 'Pappersbredd', 'int', { unit: '0,1 mm', min: 0 }], ['paperLength', 'Papperslängd', 'int', { unit: '0,1 mm', min: 0 }], ['paperTray', 'Fack', 'int', MIN1],
   ['printerColor', 'Färg', 'enum'], ['duplex', 'Dubbelsidigt', 'enum'], ['printQuality', 'Utskriftskvalitet', 'int'],
-  ['copyQuestion', 'Visa utskriftsdialog vid utskrift', 'b01'], ['showGrid', 'Visa rutnät', 'b01'], ['gridSize', 'Rutnätsstorlek', 'int'],
+  ['copyQuestion', 'Visa utskriftsdialog vid utskrift', 'b01'], ['showGrid', 'Visa rutnät', 'b01'], ['gridSize', 'Rutnätsstorlek', 'int', MIN0],
   ['sendDocMultiple', 'SendDocMultiple', 'b01'], ['batchPrint', 'Samlad textutskrift', 'b01'],
   ['obsolete13', 'Föråldrat [13], skrivs tomt', 'text', { unknown: true, readonly: true }], ['obsolete17', 'Föråldrat [17], alltid 0', 'int', { unknown: true, readonly: true }],
 ];
@@ -2967,14 +2973,16 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
   const edit = (fn, structural = false) => {
     need();
     if (preview()) throw new Error('Förhandsvisningen är skrivskyddad. Anropa rtplEditor.preview(false) först.');
+    const redo = state.redo;
     snapshot();
-    // Vid fel läses ögonblicksbilden in igen, så att inget halvgjort ligger kvar.
-    try { fn(); } catch (e) { load(state.undo.pop()); throw e; }
+    // Vid fel läses ögonblicksbilden in igen, så att inget halvgjort ligger kvar, och gör om-historiken behålls.
+    try { fn(); } catch (e) { load(state.undo.pop()); state.redo = redo; throw e; }
     if (structural) load(state.tpl.serialize()); else renderAll();
   };
   const shown = (v) => (v === undefined ? 'undefined' : typeof v === 'number' && !Number.isFinite(v) ? String(v) : JSON.stringify(v));
   /** Ett ändligt tal, avrundat till heltal. Numeriska strängar som '50' godtas; tomt, NaN och Infinity kastar. */
   const num = (k, val, min = -Infinity) => {
+    min ??= -Infinity;
     const n = typeof val === 'number' ? val : typeof val === 'string' && val.trim() !== '' ? Number(val) : NaN;
     if (!Number.isFinite(n)) throw new Error(`${k} ska vara ett tal, fick ${shown(val)}.`);
     if (n < min) throw new Error(`${k} ska vara minst ${min}, fick ${shown(val)}.`);
@@ -3019,7 +3027,8 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     const fake = (ft) => ({ fieldType: ft, isFixedText: ft === FieldType.FixedText, isBitmap: ft === FieldType.Bitmap, version: ver, bool: () => false, int: () => 0 });
     const TYPE = { int: 'tal', enum: 'kod', yn: 'ja/nej', b01: 'ja/nej', text: 'text' };
     const PT = new Set(['x', 'y', 'width', 'height']);
-    const line = ([k, label, t, extra = {}]) => `${k} (${TYPE[t]}${PT.has(k) ? ', pt' : extra.unit ? ', ' + extra.unit : ''}) ${label}`;
+    const codes = (k, extra) => (ENUMS[k] && !extra.open ? ': ' + ENUMS[k].map(([c, l]) => `${c} ${l}`).join(', ') : '');
+    const line = ([k, label, t, extra = {}]) => `${k} (${TYPE[t]}${codes(k, extra)}${PT.has(k) ? ', pt' : extra.unit ? ', ' + extra.unit : ''}${extra.min !== undefined ? ', minst ' + extra.min : ''}) ${label}`;
     const font = 'Typsnitt: face (text), size (tal, pt), bold, italic, underline (ja/nej), color (#rrggbb).';
     const kinds = {
       text: ['Fast text (fieldType 0)', fieldProps(fake(FieldType.FixedText)), 'Alias: width, height (tal, pt) = length och isLinked, som för fast text är bredd och höjd i pt.'],
@@ -3072,7 +3081,15 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
       if (p[3]?.readonly) throw new Error(`${k} är skrivskyddad: värdet sätts av Jeeves.`);
       const t = p[2];
       if (it && (k === 'x' || k === 'y')) { const n = num(k, val); moveBy(it, k === 'x' ? n - view.int('x') : 0, k === 'y' ? n - view.int('y') : 0); continue; }
-      view.set(k, t === 'yn' ? yesNo(k, val) : t === 'b01' ? (yesNo(k, val) ? 1 : 0) : t === 'int' || t === 'enum' ? num(k, val) : text(k, val));
+      if (t === 'int' || t === 'enum') {
+        const n = num(k, val, p[3]?.min);
+        const codes = t === 'enum' && !p[3]?.open ? ENUMS[k] : null;
+        // En okänd kod som redan står i mallen får stå kvar, men ingen ny okänd kod skrivs.
+        if (codes && !codes.some(([c]) => c === n) && n !== view.int(k)) throw new Error(`${k} ${n} är ingen giltig kod. Giltiga: ${codes.map(([c, l]) => `${c} ${l}`).join(', ')}.`);
+        view.set(k, n);
+        continue;
+      }
+      view.set(k, t === 'yn' ? yesNo(k, val) : t === 'b01' ? (yesNo(k, val) ? 1 : 0) : text(k, val));
     }
   };
   const failedToast = (before) => { if (state.undo.length === before) throw new Error($('#toast').textContent || 'Det gick inte.'); };

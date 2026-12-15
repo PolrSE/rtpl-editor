@@ -381,6 +381,63 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     assert.equal(await ed('template'), faktura.text);
   });
 
+  test('minsta värden och koder: set kastar, men tillåtna 0 och negativa värden går', async () => {
+    await open(faktura.text);
+    const fx = (await ed<any[]>('find', { kind: 'field' })).find((f) => f.type === 'fast text');
+    const data = await firstField();
+    const win = (await ed<any[]>('find', { kind: 'window' }))[0];
+    const fr = (await ed<any[]>('find', { kind: 'frame' }))[0];
+    const bad: [string, object, RegExp][] = [
+      [win.id, { width: -5 }, /width ska vara minst 1/], [win.id, { width: 0 }, /width ska vara minst 1/],
+      [fr.id, { height: 0 }, /height ska vara minst 1/], [fx.id, { length: -5 }, /length ska vara minst 1/],
+      [fx.id, { penSize: -5 }, /penSize ska vara minst 0/], [data.id, { length: -1 }, /length ska vara minst 0/],
+      [data.id, { decimalControl: -2 }, /decimalControl ska vara minst -1/], ['header', { paperTray: 0 }, /paperTray ska vara minst 1/],
+      [data.id, { fieldType: 99 }, /fieldType 99 är ingen giltig kod. Giltiga: 0 Fast text, 1 Datafält, 2 Bitmapp, 3 Länkad ledtext/],
+      [win.id, { scrollType: 3 }, /scrollType 3 är ingen giltig kod/], [fr.id, { frameType: 7 }, /frameType 7 är ingen giltig kod/],
+      ['header', { orientation: 0 }, /orientation 0 är ingen giltig kod/],
+    ];
+    for (const [id, v, re] of bad) {
+      assert.match(await edError('set', id, v) ?? 'inget fel', re, `${id} ${JSON.stringify(v)}`);
+      assert.equal(await ed('template'), faktura.text, `${id} ${JSON.stringify(v)} ändrade mallen`);
+    }
+    // Tillåtet: negativ position och decimalkontroll -1, längd 0 på datafält, höjd 0 på fast text, egna pappersformat.
+    await ed('set', fx.id, { x: -10, isLinked: 0, penSize: 0 });
+    await ed('set', data.id, { length: 0, decimalControl: -1, fieldType: 3 });
+    await ed('set', win.id, { scrollType: 101, spaceBeforeFirst: -4 });
+    await ed('set', 'header', { printQuality: -3, paperSize: 256 });
+    assertValid(await ed<string>('template'));
+    for (let i = 0; i < 4; i++) await ed('undo');
+    assert.equal(await ed('template'), faktura.text);
+  });
+
+  test('en okänd kod i en befintlig mall öppnas, sparas oförändrad och får stå kvar', async () => {
+    const text = faktura.text.replace('{,,FAKTURA,380,112,120,Y,N,22,N, ,0,N,N,0,\n0,', '{,,FAKTURA,380,112,120,Y,N,22,N, ,0,N,N,0,\n5,');
+    assert.notEqual(text, faktura.text);
+    await open(text);
+    const f = (await ed<any[]>('find', { kind: 'field', text: 'FAKTURA' })).find((x) => x.prompt === 'FAKTURA');
+    assert.equal((await ed<any>('get', f.id)).props.frameType, 5);
+    await ed('set', f.id, { frameType: 5, bold: true });
+    await ed('undo');
+    assert.equal(await ed('template'), text);
+    assert.match(await edError('set', f.id, { frameType: 6 }) ?? '', /ingen giltig kod/);
+    assert.equal(await ed('template'), text);
+  });
+
+  test('ett anrop som kastar behåller gör om-historiken', async () => {
+    await open(faktura.text);
+    const f = await firstField();
+    await ed('set', f.id, { x: 50 });
+    const after = await ed<string>('template');
+    await ed('undo');
+    assert.match(await edError('set', f.id, { x: 'abc' }) ?? '', /ska vara ett tal/);
+    assert.match(await edError('move', f.id, 'abc', 0) ?? '', /ska vara ett tal/);
+    assert.match(await edError('addField', 'window:0.0', { prompt: 'x', okänd: 1 }) ?? '', /Okänd egenskap/);
+    assert.equal(await ed('template'), faktura.text);
+    await ed('redo');
+    assert.equal(await ed('template'), after, 'redo ska fortfarande göra om set x 50');
+    await ed('undo');
+  });
+
   test('set: width och height är alias för length och isLinked på fast text', async () => {
     await open(faktura.text);
     const fx = (await ed<any[]>('find', { kind: 'field' })).find((f) => f.type === 'fast text');
@@ -396,11 +453,11 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
 
   test("help('set') listar skrivbara egenskaper per objekttyp", async () => {
     const all = await ed<string>('help', 'set');
-    for (const w of ['Fast text', 'Datafält', 'Fönster', 'Ram', 'Mallhuvud', 'isLinked', 'width, height', 'paperWidth (tal, 0,1 mm)']) assert.ok(all.includes(w), w);
+    for (const w of ['Fast text', 'Datafält', 'Fönster', 'Ram', 'Mallhuvud', 'isLinked', 'width, height', 'paperWidth (tal, 0,1 mm, minst 0)', 'frameType (kod: 0 Ingen, 1 Fyrkantig, 2 Rundade hörn)']) assert.ok(all.includes(w), w);
     assert.ok(!all.includes('paintOff'), 'skrivskyddade utelämnas');
     const text = await ed<string>('help', 'set', 'text');
     assert.ok(text.length < 1000, `help('set', 'text') ska vara kort (${text.length})`);
-    assert.match(text, /length \(tal\) Bredd \(pt\)/);
+    assert.match(text, /length \(tal, minst 1\) Bredd \(pt\)/);
     assert.match(await edError('help', 'set', 'tabell') ?? '', /Okänd objekttyp/);
     assert.match(await ed<string>('help'), /docs \(öppna mallar\)/);
     assert.match(await ed<string>('help'), /addField/);
