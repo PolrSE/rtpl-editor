@@ -4199,6 +4199,15 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     }
   };
   const ids = (x) => (Array.isArray(x) ? x : [x]);
+  /** Varningar för objektet ur warnings(), plus om det sticker ut ur sitt fönster (det varnas annars bara i fokusläget). */
+  const placementWarnings = (it) => {
+    const out = [...(warnById.get(it.id) ?? [])].filter((t) => !/sticker ut ur/.test(t));
+    const g = realGeom(it), p = it.parent && realGeom(it.parent);
+    if (p && (g.x < p.x || g.y < p.y || g.x + g.w > p.x + p.w || g.y + g.h > p.y + p.h)) {
+      out.push(`Fältet ligger utanför fönstret ${it.parent.view.get('name')} (x ${p.x}–${p.x + p.w}, y ${p.y}–${p.y + p.h} pt)`);
+    }
+    return out;
+  };
   /** Skrivbara egenskaper per objekttyp, ur samma listor som egenskapspanelen och set() använder. */
   const setHelp = (kind) => {
     const ver = state.tpl?.version ?? 26;
@@ -4209,7 +4218,7 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     const font = 'Typsnitt: face (text), size (tal, pt), bold, italic, underline (ja/nej), color (#rrggbb).';
     const kinds = {
       text: ['Fast text (fieldType 0)', fieldProps(fake(FieldType.FixedText)), 'Alias: width, height (tal, pt) = length och isLinked, som för fast text är bredd och höjd i pt.'],
-      data: ['Datafält (fieldType 1)', fieldProps(fake(FieldType.Data)), 'Alias: width (tal, pt) räknas om till length i tecken. height går inte: höjden följer size.'],
+      data: ['Datafält (fieldType 1)', fieldProps(fake(FieldType.Data)), 'Alias: width (tal, pt) räknas om till length i hela tecken, så bredden avrundas (33 pt kan bli 35). height går inte: höjden följer size.'],
       bitmap: ['Bitmapp (fieldType 2)', fieldProps(fake(FieldType.Bitmap)), 'width och height går inte: storleken kommer från bildfilen och skalan.'],
       window: ['Fönster', WINDOW_PROPS, ''], frame: ['Ram', FRAME_PROPS, ''], header: ['Mallhuvud (id header)', HEADER_PROPS, ''],
     };
@@ -4270,14 +4279,14 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     help(topic, kind) {
       if (topic === 'set' || topic === 'addField') return setHelp(kind);
       if (topic !== undefined) throw new Error("Ämnen: help(), help('set'), help('set', 'text'|'data'|'bitmap'|'window'|'frame'|'header').");
-      return `rtplEditor ${api.version}: styr mallen exakt. Mått i pt. Id: frame:0, window:0.2, field:0.2.5, header.
-Arbetsgång: info() → find({kind, name, table, text, parent}) → get(id) → set(id, {egenskap: värde}) → changed() → preview(true) → sql({name, pgm, foretagKod, sprakkod}).
+      return `rtplEditor ${api.version}: mått i pt. Id: frame:0, window:0.2, field:0.2.5, header.
+Arbetsgång: info() → find({kind, name, table, parent}) → get(id) → set(id, {...}) → changed() → preview(true) → sql({name, pgm, foretagKod, sprakkod}).
 Läser bara: help, info, docs (öppna mallar), find, get, selection, template, changed, warnings.
-Ändrar mallen (går att ångra): set, addField(fönsterId, {type, ...}), move(ids, dx, dy), resize, duplicate, remove, paste, reorder, undo, redo.
-Exempel: addField('window:0.1', {prompt: 'Tack!', x: 40, y: 760, width: 120}) ger fast text, {type: 'data', name, table} datafält.
-Egenskaper: help('set', 'text'|'data'|'window'|'frame'|'header'). Fält tar width/height i pt.
-Öppnar mallar: open(text) (ersätter utan att fråga), openOverlay, activate(i). Ändrar bara vyn: select, copy, preview(på), mode().
-sql() ger SQL som text och kör ingenting. Den slutar med ROLLBACK. Id ändras efter addField, duplicate, remove, paste.`;
+Ändrar mallen (ångra med undo): set, addField(fönsterId, {type, ...}), move(ids, dx, dy), resize, duplicate, remove, paste, reorder, redo.
+Exempel: addField('window:0.1', {prompt: 'Tack!', x: 40, y: 760}) ger fast text, {type: 'data', name, table} datafält. Typsnitt ärvs från fönstrets fält. Svaret har warnings (t.ex. utanför sidan).
+Egenskaper: help('set', 'text'|'data'|'window'|'frame'|'header'). Fält tar width/height i pt; datafält i tecken, så bredden avrundas.
+Öppnar mallar: open(text) ersätter utan att fråga. Bara vyn: select, copy, preview, mode.
+sql() ger SQL som text, kör inget och slutar med ROLLBACK. Id ändras efter addField, duplicate, remove, paste.`;
     },
 
     /** Öppnar en mall (kolumnen template ur rtpl). Ersätter de öppna mallarna utan att fråga. */
@@ -4352,7 +4361,11 @@ sql() ger SQL som text och kör ingenting. Den slutar med ROLLBACK. Id ändras e
         parts.splice(at, 0, { type: 'ws', text: nl }, { type: 'node', node });
         index = structure(wNode).children.indexOf(node);
         const view = new FieldView(node, ver);
-        const wf = win.view.font, nf = view.font;
+        // Typsnittet tas från det sista fältet av samma slag i fönstret, så att det nya fältet ser ut som
+        // texterna intill. Finns inget sådant: sista fältet av annat slag, och sist fönstrets eget typsnitt.
+        const sibs = win.children.filter((c) => !isPlaceholder(c));
+        const src = sibs.findLast((c) => c.view.fieldType === ft) ?? sibs.at(-1) ?? win;
+        const wf = src.view.font, nf = view.font;
         for (const k of Object.keys(nf.keys)) nf.set(k, wf.get(k));
         const f = { kind: 'field', view, children: [], parent: win };
         applyProps(f, view, { x: win.view.int('x'), y: win.view.int('y'), ...values });
@@ -4364,7 +4377,7 @@ sql() ger SQL som text och kör ingenting. Den slutar med ROLLBACK. Id ändras e
       }, true);
       const id = `field:${win.path.join('.')}.${index}`;
       select(id);
-      return brief(state.byId.get(id));
+      return { ...brief(state.byId.get(id)), warnings: placementWarnings(state.byId.get(id)) };
     },
     move(idList, dx = 0, dy = 0) {
       const its = ids(idList).map(item);

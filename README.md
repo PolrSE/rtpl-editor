@@ -83,7 +83,7 @@ Rekommenderad arbetsgång: `info()` → `find()` → `get(id)` → ändra med `s
 | `info()`, `docs()`, `activate(i)` | Läget: version, antal objekt och om mallen är ändrad. `docs()` listar de öppna mallarna (rapportmall och överlagringar), inte dokumentation |
 | `find({kind, name, table, text, parent})` | Söker objekt. Ger id, typ, term, position och storlek |
 | `get(id)`, `set(id, {egenskap: värde})` | Läser och sätter egenskaper, även typsnitt: `face`, `size`, `bold`, `italic`, `underline`, `color`. Id `'header'` är mallhuvudet |
-| `addField(fönsterId, {type, ...})` | Lägger till ett fält sist i fönstret och ger det nya fältet med id. `type` är `'text'` (fast text), `'data'` (datafält, kräver `name`) eller `'bitmap'`. Utan `type` blir det datafält om `name` eller `table` anges, annars fast text. Typsnittet ärvs från fönstret, och övriga egenskaper anges som i `set()` |
+| `addField(fönsterId, {type, ...})` | Lägger till ett fält sist i fönstret och ger det nya fältet med id. `type` är `'text'` (fast text), `'data'` (datafält, kräver `name`) eller `'bitmap'`. Utan `type` blir det datafält om `name` eller `table` anges, annars fast text. Typsnittet tas från fönstrets sista fält av samma slag (annars något annat fält, sist fönstret), så att fältet liknar texterna intill. Övriga egenskaper anges som i `set()`. Svaret har `warnings`, till exempel om fältet hamnar utanför sidan eller fönstret. Anropet stoppas inte av det |
 | `help('set')`, `help('set', typ)` | Skrivbara egenskaper med typ, enhet och förklaring, för `text`, `data`, `bitmap`, `window`, `frame` eller `header`. Listan byggs från samma definitioner som egenskapspanelen och `set()` |
 | `move(ids, dx, dy)`, `resize(id, b, h)` | Flyttar (med innehåll) och ändrar storlek, i pt |
 | `duplicate(id)`, `remove(ids)`, `reorder(id, 'first'\|'last')` | Duplicerar, tar bort, ändrar ordning |
@@ -92,7 +92,7 @@ Rekommenderad arbetsgång: `info()` → `find()` → `get(id)` → ändra med `s
 | `mode('design' \| 'preview' \| 'code')` | Byt läge; utan argument nuvarande läge |
 | `template()`, `changed()`, `sql({name, pgm, foretagKod, sprakkod})` | Hämtar mallen som text eller SQL |
 
-**Storlek på fält.** I mallen har ett fält ingen bredd eller höjd. För fast text är `length` bredden i pt och `isLinked` höjden i pt. För ett datafält är `length` längden i tecken och `isLinked` en ja/nej-flagga (länka vid utskrift), och höjden följer typsnittet. `get()` ger därför både `width`/`height` (i pt, så som fältet ritas) och de lagrade värdena i `props`. `set()` och `addField()` tar `width` och `height` i pt som alias: för fast text skrivs de till `length` och `isLinked`, för ett datafält räknas `width` om till tecken och `height` ger fel. En bitmapps storlek kommer från bildfilen och går inte att sätta.
+**Storlek på fält.** I mallen har ett fält ingen bredd eller höjd. För fast text är `length` bredden i pt och `isLinked` höjden i pt. För ett datafält är `length` längden i tecken och `isLinked` en ja/nej-flagga (länka vid utskrift), och höjden följer typsnittet. `get()` ger därför både `width`/`height` (i pt, så som fältet ritas) och de lagrade värdena i `props`. `set()` och `addField()` tar `width` och `height` i pt som alias: för fast text skrivs de till `length` och `isLinked`, för ett datafält räknas `width` om till hela tecken, så bredden avrundas (33 pt kan bli 35 pt), och `height` ger fel. En bitmapps storlek kommer från bildfilen och går inte att sätta.
 
 Exempel: lägg en fast text i fotens fönster.
 

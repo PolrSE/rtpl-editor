@@ -273,7 +273,10 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     const f = await ed<any>('addField', 'window:2.0', { prompt: 'Polr AB, Hörnellgatan 4', x: 40, y: 745, width: 200 });
     assert.equal(f.id, `field:2.0.${before}`);
     assert.deepEqual([f.kind, f.type, f.prompt, f.x, f.y, f.width, f.parent], ['field', 'fast text', 'Polr AB, Hörnellgatan 4', 40, 745, 200, 'window:2.0']);
-    const props = (await ed<any>('get', f.id)).props;
+    assert.deepEqual(f.warnings, []);
+    const g0 = await ed<any>('get', f.id);
+    assert.deepEqual([g0.font.face, g0.font.size, g0.font.bold], ['Arial', 8, false], 'typsnittet ärvs från fotens sista fasta text');
+    const props = g0.props;
     assert.equal(props.length, 200);
     assert.ok(props.isLinked > 0, 'höjden får ett standardvärde');
     assert.equal(await ed('changed'), true);
@@ -300,6 +303,21 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     assert.equal(t.version, (await ed<any>('info')).version);
     await ed('undo'); await ed('undo');
     assert.equal(await ed('template'), plock.text);
+  });
+
+  test('addField: varnar men stoppar inte när fältet hamnar utanför sidan eller fönstret', async () => {
+    await open(faktura.text);
+    const off = await ed<any>('addField', 'window:2.0', { prompt: 'Långt ner', x: 40, y: 900 });
+    assert.equal(off.y, 900);
+    assert.ok(off.warnings.some((w: string) => /utanför sidan/.test(w)), off.warnings.join(' | '));
+    assert.ok(off.warnings.some((w: string) => /utanför fönstret rfaktft/.test(w)));
+    assert.ok((await ed<string[]>('warnings')).some((w) => /Långt ner går utanför sidan/.test(w)), 'warnings() fångar det också');
+    const out = await ed<any>('addField', 'window:2.0', { prompt: 'Över foten', x: 40, y: 650 });
+    assert.deepEqual(out.warnings.map((w: string) => /utanför fönstret/.test(w)), [true], 'på sidan men utanför fönstret');
+    const d = await ed<any>('addField', 'window:2.0', { name: 'x', table: 'fh', x: 200, y: 750, width: 33 });
+    assert.notEqual(d.width, 33, 'datafältets bredd avrundas till hela tecken');
+    await ed('undo'); await ed('undo'); await ed('undo');
+    assert.equal(await ed('template'), faktura.text);
   });
 
   test('addField och set: felfall ger tydliga fel och lämnar mallen orörd', async () => {
@@ -338,6 +356,8 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     assert.match(await edError('help', 'set', 'tabell') ?? '', /Okänd objekttyp/);
     assert.match(await ed<string>('help'), /docs \(öppna mallar\)/);
     assert.match(await ed<string>('help'), /addField/);
+    assert.match(await ed<string>('help'), /bredden avrundas/);
+    assert.match(await ed<string>('help', 'set', 'data'), /avrundas/);
   });
 
   test('API-raden syns i <main> i alla lägen, och knappen visar help() utan dialogruta', async () => {
