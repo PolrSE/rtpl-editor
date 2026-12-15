@@ -71,7 +71,7 @@ Rekommenderad arbetsgång: `info()` → `find()` → `get(id)` → ändra med `s
 
 | Typ | Anrop |
 |---|---|
-| Läser bara | `help`, `info`, `docs` (listar öppna mallar), `snapshots`, `find`, `get`, `selection`, `template`, `changed`, `warnings` |
+| Läser bara | `help`, `info`, `docs` (listar öppna mallar), `snapshots`, `layout`, `measure`, `find`, `get`, `selection`, `template`, `changed`, `warnings` |
 | Ändrar mallen, går att ångra | `set`, `addField`, `batch`, `apply`, `restore`, `move`, `resize`, `duplicate`, `remove`, `paste`, `reorder`, `undo`, `redo` |
 | Öppnar mallar | `open` (ersätter de öppna utan att fråga), `openOverlay`, `activate` |
 | Ändrar bara vyn eller markeringen | `select`, `copy`, `preview`, `mode`, `snapshot` (sparar en version, mallen ändras inte) |
@@ -82,6 +82,8 @@ Rekommenderad arbetsgång: `info()` → `find()` → `get(id)` → ändra med `s
 | `open(text)`, `openOverlay(text, namn)` | Öppnar en mall utan bekräftelsedialog, eller lägger till en överlagring |
 | `info()`, `docs()`, `activate(i)` | Läget: version, antal objekt och om mallen är ändrad. `docs()` listar de öppna mallarna (rapportmall och överlagringar), inte dokumentation |
 | `find({kind, name, table, text, parent})` | Söker objekt. Ger id, typ, term, position och storlek |
+| `layout({parent, kind, all})` | Alla objekt i ett anrop: id, typ, text (för datafält `tabell.term`), x, y, bredd, höjd, typsnittsstorlek, färg, fet och gömd. NoName-platshållare tas med bara med `all: true`. `parent` kan vara en ram eller ett fönster |
+| `measure(text, typsnitt)` | Textens bredd och höjd i pt. Typsnittet anges som `{face, size, bold, italic}` eller som id för ett fält eller fönster. Mäts i webbläsaren, så Jeeves utskrift kan skilja något |
 | `get(id)`, `set(id, {egenskap: värde})` | Läser och sätter egenskaper, även typsnitt: `face`, `size`, `bold`, `italic`, `underline`, `color`. Id `'header'` är mallhuvudet |
 | `addField(fönsterId, {type, ...})` | Lägger till ett fält sist i fönstret och ger det nya fältet med id. `type` är `'text'` (fast text), `'data'` (datafält, kräver `name`) eller `'bitmap'`. Utan `type` blir det datafält om `name` eller `table` anges, annars fast text. Typsnittet tas från fönstrets sista fält av samma slag (annars något annat fält, sist fönstret), så att fältet liknar texterna intill. Övriga egenskaper anges som i `set()`. Svaret har `warnings`, till exempel om fältet hamnar utanför sidan eller fönstret. Anropet stoppas inte av det |
 | `help('set')`, `help('set', typ)` | Skrivbara egenskaper med typ, enhet och förklaring, för `text`, `data`, `bitmap`, `window`, `frame` eller `header`. Listan byggs från samma definitioner som egenskapspanelen och `set()` |
@@ -94,7 +96,7 @@ Rekommenderad arbetsgång: `info()` → `find()` → `get(id)` → ändra med `s
 | `mode('design' \| 'preview' \| 'code')` | Byt läge; utan argument nuvarande läge |
 | `template()`, `changed()`, `sql({name, pgm, foretagKod, sprakkod})` | Hämtar mallen som text eller SQL |
 
-**Storlek på fält.** I mallen har ett fält ingen bredd eller höjd. För fast text är `length` bredden i pt och `isLinked` höjden i pt. För ett datafält är `length` längden i tecken och `isLinked` en ja/nej-flagga (länka vid utskrift), och höjden följer typsnittet. `get()` ger därför både `width`/`height` (i pt, så som fältet ritas) och de lagrade värdena i `props`. `set()` och `addField()` tar `width` och `height` i pt som alias: för fast text skrivs de till `length` och `isLinked`, för ett datafält räknas `width` om till hela tecken, så bredden avrundas (33 pt kan bli 35 pt), och `height` ger fel. En bitmapps storlek kommer från bildfilen och går inte att sätta.
+**Storlek på fält.** I mallen har ett fält ingen bredd eller höjd. För fast text är `length` bredden i pt och `isLinked` höjden i pt. För ett datafält är `length` längden i tecken och `isLinked` en ja/nej-flagga (länka vid utskrift), och höjden följer typsnittet. `get()` ger därför både `width`/`height` (i pt, så som fältet ritas) och de lagrade värdena i `props`. `set()` och `addField()` tar `right` i pt för högerkanten, och `width` och `height` i pt som alias. Fast text ritas alltid vänsterställd, så `right` utan `width` sätter bredden till textens uppmätta bredd och texten slutar vid `right`. Med `width`, och för andra objekt, hamnar objektets högra kant vid `right`. Aliasen: för fast text skrivs de till `length` och `isLinked`, för ett datafält räknas `width` om till hela tecken, så bredden avrundas (33 pt kan bli 35 pt), och `height` ger fel. En bitmapps storlek kommer från bildfilen och går inte att sätta.
 
 Exempel: lägg en fast text i fotens fönster.
 

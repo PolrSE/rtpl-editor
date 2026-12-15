@@ -158,6 +158,11 @@ function fontCss(font) {
 }
 
 const measureCtx = document.createElement('canvas').getContext('2d');
+/** Textens bredd i pt med typsnittet f (fontCss). Mäts i webbläsaren, så det är en uppskattning av Jeeves utskrift. */
+function textWidth(text, f) {
+  measureCtx.font = `${f.italic ? 'italic ' : ''}${f.bold ? '700 ' : '400 '}100px "${f.face}"`;
+  return (measureCtx.measureText(String(text)).width / 100) * f.size;
+}
 /** Genomsnittlig teckenbredd i pt (Windows tmAveCharWidth ≈ bredden av 'x'). */
 function avgCharWidth(f) {
   measureCtx.font = `${f.italic ? 'italic ' : ''}${f.bold ? '700 ' : '400 '}100px "${f.face}"`;
@@ -3044,10 +3049,10 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     const line = ([k, label, t, extra = {}]) => `${k} (${TYPE[t]}${codes(k, extra)}${PT.has(k) ? ', pt' : extra.unit ? ', ' + extra.unit : ''}${extra.min !== undefined ? ', minst ' + extra.min : ''}) ${label}`;
     const font = 'Typsnitt: face (text), size (tal, pt), bold, italic, underline (ja/nej), color (#rrggbb).';
     const kinds = {
-      text: ['Fast text (fieldType 0)', fieldProps(fake(FieldType.FixedText)), 'Alias: width, height (tal, pt) = length och isLinked, som för fast text är bredd och höjd i pt.'],
-      data: ['Datafält (fieldType 1)', fieldProps(fake(FieldType.Data)), 'Alias: width (tal, pt) räknas om till length i hela tecken, så bredden avrundas (33 pt kan bli 35). height går inte: höjden följer size.'],
+      text: ['Fast text (fieldType 0)', fieldProps(fake(FieldType.FixedText)), 'Alias: width, height (tal, pt) = length och isLinked, som för fast text är bredd och höjd i pt. right (tal, pt): högerkant; utan width blir bredden textens uppmätta bredd, så texten slutar där.'],
+      data: ['Datafält (fieldType 1)', fieldProps(fake(FieldType.Data)), 'Alias: width (tal, pt) räknas om till length i hela tecken, så bredden avrundas (33 pt kan bli 35). height går inte: höjden följer size. right (tal, pt): högerkant.'],
       bitmap: ['Bitmapp (fieldType 2)', fieldProps(fake(FieldType.Bitmap)), 'width och height går inte: storleken kommer från bildfilen och skalan.'],
-      window: ['Fönster', WINDOW_PROPS, ''], frame: ['Ram', FRAME_PROPS, ''], header: ['Mallhuvud (id header)', HEADER_PROPS, ''],
+      window: ['Fönster', WINDOW_PROPS, 'right (tal, pt): högerkant, flyttar x.'], frame: ['Ram', FRAME_PROPS, 'right (tal, pt): högerkant, flyttar x.'], header: ['Mallhuvud (id header)', HEADER_PROPS, ''],
     };
     const keys = kind === undefined ? Object.keys(kinds) : [kind];
     if (!keys.every((k) => kinds[k])) throw new Error(`Okänd objekttyp ${kind}. Giltiga: ${Object.keys(kinds).join(', ')}.`);
@@ -3083,14 +3088,23 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     if (values === null || typeof values !== 'object') throw new Error('Värdena anges som ett objekt, t.ex. { bold: true }.');
     const isField = it?.kind === 'field';
     const entries = Object.entries(values);
-    const rank = ([k]) => (it && FONT_KEYS.has(k) ? 0 : k === 'fieldType' ? 1 : isField && (k === 'width' || k === 'height') ? 3 : 2);
+    if (it && 'right' in values && 'x' in values) throw new Error('Ange antingen x eller right, inte båda.');
+    const rank = ([k]) => (it && FONT_KEYS.has(k) ? 0 : k === 'fieldType' ? 1 : isField && (k === 'width' || k === 'height') ? 3 : k === 'right' ? 4 : 2);
     entries.sort((a, b) => rank(a) - rank(b));
     for (const [k, val] of entries) {
       if (it && FONT_KEYS.has(k)) { setFont(view.font, k, val); continue; }
       const list = it ? propList(it) : HEADER_PROPS;
       if (isField && (k === 'width' || k === 'height')) { setFieldSize(it, k, val); continue; }
+      if (it && k === 'right') {
+        // Högerkanten. Fast text ritas alltid vänsterställd, så utan width/length sätts bredden till textens
+        // uppmätta bredd: då slutar texten vid right. Annars hamnar objektets högra kant där.
+        const r = num(k, val);
+        if (isField && view.isFixedText && !('width' in values) && !('length' in values)) view.set('length', Math.max(1, Math.ceil(textWidth(view.get('prompt'), fontCss(view.font)))));
+        moveBy(it, r - realGeom(it).w - view.int('x'), 0);
+        continue;
+      }
       const p = list.find((x) => x[0] === k);
-      if (!p) throw new Error(`Okänd egenskap ${k}. Giltiga: ${[...list.map((x) => x[0]), ...(isField ? ['width', 'height'] : []), ...(it ? FONT_KEYS : [])].join(', ')}. Se rtplEditor.help('set').`);
+      if (!p) throw new Error(`Okänd egenskap ${k}. Giltiga: ${[...list.map((x) => x[0]), ...(isField ? ['width', 'height'] : []), ...(it ? ['right', ...FONT_KEYS] : [])].join(', ')}. Se rtplEditor.help('set').`);
       if (p[3]?.readonly) throw new Error(`${k} är skrivskyddad: värdet sätts av Jeeves.`);
       const t = p[2];
       if (it && (k === 'x' || k === 'y')) { const n = num(k, val); moveBy(it, k === 'x' ? n - view.int('x') : 0, k === 'y' ? n - view.int('y') : 0); continue; }
@@ -3113,14 +3127,14 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     help(topic, kind) {
       if (topic === 'set' || topic === 'addField') return setHelp(kind);
       if (topic !== undefined) throw new Error("Ämnen: help(), help('set'), help('set', 'text'|'data'|'bitmap'|'window'|'frame'|'header').");
-      return `rtplEditor ${api.version}: mått i pt. Id: frame:0, window:0.2, field:0.2.5, header.
-Arbetsgång: info() → find({kind, name, parent}) → get(id) → set(id, {...}) → changed() → preview(true) → sql({name, pgm, foretagKod, sprakkod}).
-Läser bara: info, docs (öppna mallar), find, get, selection, snapshots, template, changed, warnings.
+      return `rtplEditor ${api.version}: mått i pt. Id: window:0.2, field:0.2.5, header.
+Arbetsgång: info() → layout() eller find() → get(id) → set(id, {...}) → changed() → preview(true) → sql({name, pgm, foretagKod, sprakkod}).
+Läser bara: info, docs (öppna mallar), layout, find, get, measure(text, font), selection, snapshots, template, changed, warnings.
 Ändrar mallen (ångra med undo): set, addField(fönsterId, {...}), move, resize, duplicate, remove, paste, reorder, restore.
 Flera ändringar som ett ångra-steg: batch(() => {...}) eller apply([['set', id, {...}]]). Fel rullar tillbaka allt. snapshot(namn) sparar, restore(id) återställer.
 addField('window:0.1', {prompt: 'Tack!', x: 40, y: 760}) ger fast text; {type: 'data', name, table} datafält. Svaret har warnings.
-Egenskaper: help('set'). Fält tar width/height i pt; datafält lagras i tecken, så bredden avrundas.
-open(text) ersätter utan att fråga. Bara vyn: select, preview, mode. sql() ger bara text och slutar med ROLLBACK.`;
+Egenskaper: help('set'). Fält tar width/height i pt och right (högerkant). Datafält lagras i tecken, så bredden avrundas.
+open(text) ersätter utan att fråga. sql() ger bara text och slutar med ROLLBACK.`;
     },
 
     /** Öppnar en mall (kolumnen template ur rtpl). Ersätter de öppna mallarna utan att fråga. */
@@ -3204,10 +3218,10 @@ open(text) ersätter utan att fråga. Bara vyn: select, preview, mode. sql() ger
         const wf = src.view.font, nf = view.font;
         for (const k of Object.keys(nf.keys)) nf.set(k, wf.get(k));
         const f = { kind: 'field', view, children: [], parent: win };
-        applyProps(f, view, { x: win.view.int('x'), y: win.view.int('y'), ...values });
+        applyProps(f, view, { ...('right' in values ? {} : { x: win.view.int('x') }), y: win.view.int('y'), ...values });
         const has = (...ks) => ks.some((k) => k in values);
         if (ft === FieldType.FixedText) {
-          if (!has('width', 'length')) view.set('length', Math.max(20, Math.ceil(view.get('prompt').length * avgCharWidth(fontCss(view.font))) + 4));
+          if (!has('width', 'length', 'right')) view.set('length', Math.max(20, Math.ceil(view.get('prompt').length * avgCharWidth(fontCss(view.font))) + 4));
           if (!has('height', 'isLinked')) view.set('isLinked', Math.round(fontCss(view.font).size * 1.4));
         } else if (ft === FieldType.Data && !has('width', 'length')) view.set('length', 10);
       }, true);
@@ -3269,6 +3283,37 @@ open(text) ersätter utan att fråga. Bara vyn: select, preview, mode. sql() ger
       reorderSel(to !== 'first');
       failedToast(before);
       return api.selection();
+    },
+    /**
+     * Textens bredd och höjd i pt. font är ett objekt {face, size, bold, italic} eller id för ett fält eller
+     * fönster vars typsnitt används. Mäts i webbläsaren, så Jeeves utskrift kan skilja ett par procent.
+     */
+    measure(textValue, font = {}) {
+      let f;
+      if (typeof font === 'string') {
+        const it = item(font);
+        if (it.kind === 'frame') throw new Error('En ram har inget typsnitt. Ange ett fält eller fönster.');
+        f = fontCss(it.view.font);
+      } else {
+        if (font === null || typeof font !== 'object') throw new Error("font anges som {face, size, bold, italic} eller ett id, t.ex. 'field:0.0.1'.");
+        f = { face: font.face === undefined ? 'Arial' : text('face', font.face), size: font.size === undefined ? 10 : num('size', font.size, 1),
+          bold: font.bold === undefined ? false : yesNo('bold', font.bold), italic: font.italic === undefined ? false : yesNo('italic', font.italic) };
+      }
+      return { width: Math.round(textWidth(text('text', textValue), f) * 10) / 10, height: Math.round(f.size * 1.2 * 10) / 10, font: { face: f.face, size: f.size, bold: f.bold, italic: f.italic } };
+    },
+    /**
+     * Alla objekt i ett anrop: id, typ, text, läge, storlek, typsnittsstorlek och färg. Valfritt {parent, kind}.
+     * NoName-platshållare tas med bara med {all: true}.
+     */
+    layout({ parent, kind, all = false } = {}) {
+      need();
+      return state.items.filter((it) => (all || !isPlaceholder(it)) && (!kind || it.kind === kind) && (!parent || it.parent?.id === parent || it.parent?.parent?.id === parent)).map((it) => {
+        const v = it.view, g = realGeom(it);
+        const o = { id: it.id, type: kindSv(it), text: it.kind === 'field' && !v.isFixedText ? `${val(v, 'table')}.${val(v, 'name')}` : it.kind === 'field' ? val(v, 'prompt') : val(v, 'name'), x: g.x, y: g.y, w: g.w, h: g.h };
+        if (it.kind !== 'frame') { const f = fontCss(v.font); Object.assign(o, { size: f.size, color: f.color }); if (f.bold) o.bold = true; }
+        if (isHidden(it)) o.hidden = true;
+        return o;
+      });
     },
     select(idList) { selectIds(idList ? ids(idList) : []); return api.selection(); },
     selection: () => (state.sel ? [state.sel, ...state.extra] : []),

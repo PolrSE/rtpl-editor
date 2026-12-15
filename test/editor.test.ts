@@ -512,6 +512,59 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     assert.match(await edError('restore', 'finns-inte') ?? '', /Ingen sparad version/);
   });
 
+  test('right: högerkant för fast text, datafält och fönster', async () => {
+    await open(faktura.text);
+    const m = await ed<any>('measure', 'Belopp', { size: 8, bold: true });
+    assert.ok(m.width > 15 && m.width < 40, `Belopp i 8 pt fet: ${m.width} pt`);
+    const f = await ed<any>('addField', 'window:2.0', { prompt: 'Belopp', right: 558, y: 745, size: 8, bold: true });
+    assert.equal(f.width, Math.ceil(m.width), 'utan width blir bredden textens bredd');
+    assert.equal(f.x + f.width, 558);
+    await ed('set', f.id, { width: 100, right: 500 });
+    const g = await ed<any>('get', f.id);
+    assert.deepEqual([g.x, g.width], [400, 100], 'med width hamnar fältets högra kant vid right');
+    const data = await firstField();
+    await ed('set', data.id, { right: 300 });
+    const d = await ed<any>('get', data.id);
+    assert.equal(d.x + d.width, 300);
+    const win = (await ed<any[]>('find', { kind: 'window' }))[0];
+    await ed('set', win.id, { right: 540 });
+    const w = await ed<any>('get', win.id);
+    assert.equal(w.x + w.width, 540);
+    assert.match(await edError('set', data.id, { x: 1, right: 2 }) ?? '', /antingen x eller right/);
+    assert.match(await edError('set', 'header', { right: 2 }) ?? '', /Okänd egenskap right/);
+    assert.match(await edError('set', data.id, { right: 'abc' }) ?? '', /right ska vara ett tal/);
+    assertValid(await ed<string>('template'));
+  });
+
+  test('measure: typsnitt från ett objekt, och tydliga fel', async () => {
+    await open(faktura.text);
+    const fx = (await ed<any[]>('find', { kind: 'field', text: 'FAKTURA' })).find((x) => x.prompt === 'FAKTURA');
+    const a = await ed<any>('measure', 'FAKTURA', fx.id);
+    const b = await ed<any>('measure', 'FAKTURA', { face: 'Arial', size: 16, bold: true });
+    assert.deepEqual(a, b);
+    assert.ok((await ed<any>('measure', 'WWWW', { size: 10 })).width > (await ed<any>('measure', 'iiii', { size: 10 })).width);
+    assert.match(await edError('measure', 'x', { size: 0 }) ?? '', /size ska vara minst 1/);
+    assert.match(await edError('measure', 'x', 'frame:0') ?? '', /inget typsnitt/);
+    assert.match(await edError('measure', null) ?? '', /text ska vara text/);
+  });
+
+  test('layout: alla objekt i ett anrop med läge, storlek och typsnitt', async () => {
+    await open(faktura.text);
+    const all = await ed<any[]>('layout');
+    const found = await ed<any[]>('find', {});
+    assert.equal(all.length, found.filter((f) => f.name !== 'NoName').length, 'NoName tas inte med');
+    assert.equal((await ed<any[]>('layout', { all: true })).length, found.length);
+    const fx = all.find((x) => x.text === 'FAKTURA');
+    assert.deepEqual([fx.type, fx.size, fx.bold, fx.color, fx.x, fx.y], ['fast text', 16, true, '#000000', 380, 112]);
+    const g = await ed<any>('get', fx.id);
+    assert.deepEqual([fx.w, fx.h], [g.width, g.height]);
+    assert.ok(all.some((x) => x.text === 'fh.faktnr'), 'datafält som tabell.term');
+    assert.ok(all.find((x) => x.text === 'fh.intern_kontroll').hidden);
+    const foot = await ed<any[]>('layout', { parent: 'window:2.0' });
+    assert.ok(foot.length > 0 && foot.every((x) => x.id.startsWith('field:2.0.')));
+    assert.ok((await ed<any[]>('layout', { kind: 'frame' })).every((x) => x.size === undefined));
+  });
+
   test('set: width och height är alias för length och isLinked på fast text', async () => {
     await open(faktura.text);
     const fx = (await ed<any[]>('find', { kind: 'field' })).find((f) => f.type === 'fast text');
