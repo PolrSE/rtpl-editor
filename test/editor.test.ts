@@ -760,6 +760,42 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     assert.equal(await ed('diff', start, { text: true }), 'Inga skillnader.');
   });
 
+  test('återkoppling: addField-bredd, exempelvärden, strukturerade varningar, addLine, addBox, get med urval', async () => {
+    await open(faktura.text);
+    const u = await ed<any>('addField', 'window:1.0', { prompt: '_'.repeat(151), x: 44, y: 298, size: 6, bold: false, color: '#0F766E' });
+    const m = await ed<any>('measure', '_'.repeat(151), { size: 6 });
+    assert.ok(u.width >= m.width && u.width <= m.width + 3, `${u.width} mot ${m.width}`);
+    assert.equal(u.fits, true);
+    await ed('undo');
+
+    const sample = async (n: string) => page.eval<string>(`(() => { const f = rtplEditor.find({kind: 'field', name: ${JSON.stringify(n)}})[0]; return document.querySelector('#page [data-id="' + f.id + '"]').textContent; })()`);
+    await ed('preview', true);
+    const before = await sample('ftgnr');
+    await ed('preview', false);
+    const ft = (await ed<any[]>('find', { kind: 'field', name: 'ftgnr' }))[0];
+    await ed('set', ft.id, { leftJustification: false });
+    await ed('preview', true);
+    assert.equal(await sample('ftgnr'), before, 'justeringen byter inte exempelvärde');
+    assert.match(await edError('set', ft.id, { x: 1 }) ?? '', /skrivskyddad/);
+    await page.eval(`rtplEditor.batch(() => rtplEditor.set('${ft.id}', {leftJustification: true}), {exitPreview: true})`);
+    assert.equal(await ed('template'), faktura.text);
+
+    const box = await ed<any>('addBox', 'window:2.0', { x: 375, y: 702, width: 180, height: 60, radius: 4 });
+    const bp = await ed<any>('get', box.id, ['frameType', 'cornerDiameter', 'width', 'height']);
+    assert.deepEqual(bp, { id: box.id, frameType: 2, cornerDiameter: 8, width: 180, height: 60 });
+    const ws = await ed<any[]>('warnings', { level: 'info' });
+    assert.ok(ws.length > 0 && ws.every((w) => w.level === 'info' && w.code === 'box' && w.ids.length === 2 && w.ids.includes(box.id)));
+    assert.ok(ws.every((w) => !w.message.includes('“”')), 'tom ruta får id i texten');
+    assert.deepEqual(await ed('warnings', { level: 'warning' }), []);
+    const line = await ed<any>('addLine', 'window:2.0', { x: 40, y: 760, width: 200, color: '#0F766E' });
+    assert.equal(line.width, 200);
+    assert.equal(line.fits, true);
+    assert.equal((await ed<any>('get', line.id, ['color'])).color.toLowerCase(), '#0f766e');
+    const many = await ed<any[]>('get', [box.id, line.id], ['x', 'y']);
+    assert.deepEqual(many, [{ id: box.id, x: 375, y: 702 }, { id: line.id, x: 40, y: 760 }]);
+    assert.match(await edError('get', box.id, ['nej']) ?? '', /Okänd nyckel nej/);
+  });
+
   test('set: width och height är alias för length och isLinked på fast text', async () => {
     await open(faktura.text);
     const fx = (await ed<any[]>('find', { kind: 'field' })).find((f) => f.type === 'fast text');
