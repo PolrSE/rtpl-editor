@@ -792,7 +792,8 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     assert.equal(line.fits, true);
     assert.equal((await ed<any>('get', line.id, ['color'])).color.toLowerCase(), '#0f766e');
     const many = await ed<any[]>('get', [box.id, line.id], ['x', 'y']);
-    assert.deepEqual(many, [{ id: box.id, x: 375, y: 702 }, { id: line.id, x: 40, y: 760 }]);
+    assert.deepEqual(many, [{ id: box.id, x: 375, y: 702 }, { id: line.id, x: 40, y: 754 }], 'linjens fält ligger en teckenhöjd över strecket');
+    assert.equal(line.lineY, 760);
     assert.match(await edError('get', box.id, ['nej']) ?? '', /Okänd nyckel nej/);
   });
 
@@ -812,6 +813,30 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     await ed('undo'); await ed('undo');
     assert.deepEqual(await ed('diff', start, { objects: true }), []);
     assert.match(await ed<string>('help', 'set'), /help\('set', 'text' \| 'data'/);
+  });
+
+  test('lastError, typsnitt ärvs inte från linjer, varningar som text och färg i svartvit mall', async () => {
+    await open(faktura.text);
+    assert.match(await edError('get', 'field:9.9.9') ?? '', /Hittar inget objekt/);
+    const le = await ed<any>('lastError');
+    assert.equal(le.method, 'get');
+    assert.match(le.message, /Hittar inget objekt/);
+
+    await ed('addLine', 'window:2.0', { x: 40, y: 760, width: 100, color: '#0F766E', size: 4, bold: true });
+    const t = await ed<any>('addField', 'window:2.0', { prompt: 'Tack för din beställning!', x: 40, y: 775, size: 7 });
+    assert.equal(t.font.bold, false, 'ärver inte fet från linjen');
+    assert.equal(t.font.color, '#000000', 'ärver inte färg från linjen');
+    assert.equal(t.font.size, 7);
+
+    const pc = await ed<any>('get', 'header', undefined);
+    if (pc.props.printerColor !== 1) await ed('set', 'header', { printerColor: 1 });
+    const col = await ed<any[]>('warnings', { code: 'color' });
+    assert.equal(col.length, 1);
+    assert.equal(col[0].level, 'info');
+    const txt = await ed<string>('warnings', { text: true });
+    assert.ok(txt.length < 1000);
+    assert.match(txt, /^info (box|color|shadow|overlap)/m);
+    assert.match(await ed<string>('help', 'warnings'), /'warning' \| 'info'/);
   });
 
   test('set: width och height är alias för length och isLinked på fast text', async () => {

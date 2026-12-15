@@ -2331,6 +2331,11 @@ function renderWarnings() {
       if (!inside(realGeom(it), realGeom(it.parent))) w.unshift({ text: `${it.kind === 'field' ? 'Fältet' : 'Fönstret'} ${itemLabel(it)} sticker ut ur ${it.parent.kind === 'frame' ? 'ramen' : 'fönstret ' + it.parent.view.get('name')}`, msg: `sticker ut ur ${it.parent.kind === 'frame' ? 'ramen' : 'fönstret'}`, it, kind: 'parent' });
     }
   }
+  // Färg i en mall som skrivs ut svartvitt (PrinterColor 1) blir grå eller svart.
+  if (tpl.header?.int('printerColor') === 1) {
+    const col = state.items.filter((i) => i.kind === 'field' && !isHidden(i) && fontCss(i.view.font).color.toLowerCase() !== '#000000');
+    if (col.length) w.push({ text: `Upplysning: mallen skrivs ut i svartvitt (printerColor 1), så ${col.length === 1 ? 'färgen på 1 fält' : `färgen på ${col.length} fält`} blir grå eller svart`, msg: 'färgad text i svartvit mall', it: col[0], kind: 'color', info: true });
+  }
   // Upplysningar räknas inte och markerar inget på sidan, och de listas efter varningarna.
   const warns = w.filter((x) => !x.info), infos = w.filter((x) => x.info);
   warnById = new Map();
@@ -4393,8 +4398,9 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     get: '(id | [id], keys?) → med keys bara de nycklarna, t.ex. get(id, [\'x\', \'y\', \'width\']). Annars egenskaper, typsnitt, och för datafält label: närmaste synliga fasta text till vänster på samma rad (högst 40 pt bort)',
     measure: '(text, typsnitt | id) → {width, height} i pt. measure(id) för fast text mäter fältets egen text och ger också fieldWidth och fits',
     set: '(id, {egenskap: värde}) → get(id) plus before {x, y, width, height} och warnings (bara nya). right: högerkant i pt, pad: luft i pt för fast text',
-    addLine: '(fönsterId, {x, y, width, color, size}) → färgad linje av understreck, som addField',
+    addLine: '(fönsterId, {x, y, width, color, size}) → färgad linje av understreck, som addField. y är strecket (ungefär), fältet läggs en teckenhöjd högre. I en svartvit mall blir färgen grå',
     addBox: '(fönsterId, {x, y, width, height, radius}) → ruta (tom fast text med ram, alltid svart), som addField',
+    lastError: '() → {method, message, at} för senaste felet, eller null. Använd när verktyget inte visar felmeddelandet',
     addField: "(fönsterId, {prompt | type: 'data', name, table, x, y, width, right, ...}) → nya fältet + warnings; för fast text också textWidth, fieldWidth och fits",
     move: '(id | [id], dx, dy) → [{id, x, y, before, warnings (nya)}], ett ångra-steg. Inuti batch och apply är warnings tom; läs warnings() efteråt',
     spaceRows: '([[ledtext, fält], [ledtext, fält], ...], step, {start}?) → {rows, warnings}; jämnt radavstånd i ett ångra-steg',
@@ -4414,7 +4420,7 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     diff: "('original' | id | malltext, {objects, text, page}?) → ändrade rader [{line, original, current}], tom lista om lika. objects true: per objekt [{change, id, type, text, changes}]. text true: per objekt med egenskapsnamn, en rad var, i sidor",
     undo: '() → info()', redo: '() → info()',
     changed: '() → true om mallen skiljer sig från originalet',
-    warnings: '({level, code, id}?) → utan argument text; med ett objekt [{level, code, ids, message}]. Kontrollen: utanför sidan, ram eller fönster, dubbletter, fält som överlappar i samma fönster och fast text bredare än sitt fält. Skrollfönster på samma plats och NoName räknas inte. Avsiktliga överlapp ger rader som börjar med Upplysning',
+    warnings: "({level: 'warning' | 'info', code, id, text, page}?) → utan argument text; med ett objekt [{level, code, ids, message}], med text true en rad per varning i sidor. Överlapp under 1 pt räknas inte. Kontrollen: utanför sidan, ram eller fönster, dubbletter, fält som överlappar i samma fönster och fast text bredare än sitt fält. Skrollfönster på samma plats och NoName räknas inte. Avsiktliga överlapp ger rader som börjar med Upplysning. Färgad text i en svartvit mall ger code color",
     template: '({page}?) → mallens rtpl-text, kapas ofta av verktyg över 1 000 tecken; med page {page, pages, length, text} i bitar om 900 tecken',
     selection: '() → markerade id', select: '(id | [id]) → markeringen',
     preview: '(på, standard true) → läget. Förhandsvisningen är skrivskyddad: set, move, addField m.fl. kastar tills preview(false)', mode: "('design' | 'preview' | 'code')? → läget",
@@ -4537,13 +4543,13 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
       ].join('\n');
       if (topic !== undefined) throw new Error("Ämnen: help(), help('api'), help('<metod>'), help('exempel'), help('set'), help('set', 'text' | 'data' | 'bitmap' | 'window' | 'frame' | 'header'), help('format').");
       return `rtplEditor ${api.version}: mått i pt. Id: window:0.2, field:0.2.5, header.
-Arbetsgång: info() → layout() eller find() → get(id) → set(id, {...}) → changed() → preview(true) → sql({name, pgm, foretagKod, sprakkod}).
+Arbetsgång: info() → layout() eller find() → get(id) → set(id, {...}) → changed() → preview(true) → sql({...}).
 Läser bara: info, docs (öppna mallar), layout, find, get, measure, selection, snapshots, template, changed, warnings.
 Ändrar mallen (ångra med undo): set, addField(fönsterId, {...}), move(id, dx, dy), resize, duplicate, remove, paste, reorder, restore. set och move ger before och nya warnings.
 Ett ångra-steg: batch(fn) eller apply([['set', id, {...}]]); fel rullar tillbaka allt. snapshot, restore, diff.
 addField('window:0.1', {prompt: 'Tack!', x: 40, y: 760}) ger fast text, {type: 'data', name, table} datafält.
-Mer: help('api') alla metoder, help('move') en, help('exempel'), help('set'), help('format'). Fält tar width/height i pt och right (högerkant); datafält i tecken, så bredden avrundas.
-open(text) ersätter utan fråga. sql() ger bara text, med ROLLBACK.`;
+Mer: help('api'), help('move'), help('exempel'), help('set'), help('format'). Fält tar width/height i pt och right (högerkant); datafält i tecken, så bredden avrundas.
+Fel kastas med förklaring; syns den inte, läs lastError(). Långa svar delas i sidor. sql() ger text, med ROLLBACK.`;
     },
 
     /** Öppnar en mall (kolumnen template ur rtpl). Ersätter de öppna mallarna utan att fråga. */
@@ -4623,9 +4629,12 @@ open(text) ersätter utan fråga. sql() ger bara text, med ROLLBACK.`;
     addLine(parentId, { x, y, width, color = '#000000', size = 6, ...rest } = {}) {
       const w = num('width', width, 1);
       const f = { face: 'Arial', size: num('size', size, 1), bold: false, italic: false };
+      // y är strecket. Understrecket ritas ungefär en teckenhöjd under fältets överkant, så fältet läggs så mycket högre.
+      const top = num('y', y) - Math.round(f.size);
       // Så många understreck som ryms i bredden, så att texten inte blir bredare än fältet.
       const n = Math.max(1, Math.floor(w / textWidth('_', f)));
-      return api.addField(parentId, { prompt: '_'.repeat(n), x, y, width: w, size: f.size, bold: false, italic: false, color, face: 'Arial', ...rest });
+      const r = api.addField(parentId, { prompt: '_'.repeat(n), x, y: top, width: w, size: f.size, bold: false, italic: false, color, face: 'Arial', ...rest });
+      return { ...r, lineY: num('y', y) };
     },
     /** Ruta: en tom fast text med ram. radius > 0 ger rundade hörn (frameType 2). Ramen ritas alltid svart. */
     addBox(parentId, { x, y, width, height, radius = 0, penSize = 1, ...rest } = {}) {
@@ -4655,7 +4664,10 @@ open(text) ersätter utan fråga. sql() ger bara text, med ROLLBACK.`;
         const view = new FieldView(node, ver);
         // Typsnittet tas från det sista fältet av samma slag i fönstret, så att det nya fältet ser ut som
         // texterna intill. Finns inget sådant: sista fältet av annat slag, och sist fönstrets eget typsnitt.
-        const sibs = win.children.filter((c) => !isPlaceholder(c));
+        // Typsnittet ärvs från fönstrets sista fält av samma slag. Linjer (bara understreck) och rutor (tom text)
+        // hoppas över, så att en färgad linje inte smittar nästa text.
+        const deco = (c) => c.view.isFixedText && /^_*$/.test(c.view.get('prompt').trim());
+        const sibs = win.children.filter((c) => !isPlaceholder(c) && !deco(c));
         const src = sibs.findLast((c) => c.view.fieldType === ft) ?? sibs.at(-1) ?? win;
         const wf = src.view.font, nf = view.font;
         for (const k of Object.keys(nf.keys)) nf.set(k, wf.get(k));
@@ -4670,7 +4682,8 @@ open(text) ersätter utan fråga. sql() ger bara text, med ROLLBACK.`;
       }, true);
       const id = `field:${win.path.join('.')}.${index}`;
       select(id);
-      return { ...brief(state.byId.get(id)), ...fitInfo(state.byId.get(id)), warnings: placementWarnings(state.byId.get(id)) };
+      const nf = fontCss(state.byId.get(id).view.font);
+      return { ...brief(state.byId.get(id)), font: { face: nf.face, size: nf.size, bold: nf.bold, italic: nf.italic, color: nf.color }, ...fitInfo(state.byId.get(id)), warnings: placementWarnings(state.byId.get(id)) };
     },
     move(idList, dx = 0, dy = 0) {
       const its = ids(idList).map(item);
@@ -4935,10 +4948,14 @@ open(text) ersätter utan fråga. sql() ger bara text, med ROLLBACK.`;
       need();
       if (opts === undefined) return [...document.querySelectorAll('#warnings > div')].map((d) => d.classList.contains('go') ? d.title.split('\n')[0] : d.textContent.replace(/^•\s*/, ''));
       if (opts === null || typeof opts !== 'object') throw new Error("Ange filtret som ett objekt, t.ex. warnings({level: 'warning'}).");
-      const { level, code, id } = opts;
+      const { level, code, id, text: asText = false, page } = opts;
       if (level !== undefined && !['warning', 'info'].includes(level)) throw new Error("level ska vara 'warning' eller 'info'.");
-      return warnAll.map((x) => ({ level: x.info ? 'info' : 'warning', code: x.kind ?? 'general', ids: [x.it?.id, x.other?.id].filter(Boolean), message: x.text ?? String(x) }))
+      const list = warnAll.map((x) => ({ level: x.info ? 'info' : 'warning', code: x.kind ?? 'general', ids: [x.it?.id, x.other?.id].filter(Boolean), message: x.text ?? String(x) }))
         .filter((x) => (!level || x.level === level) && (!code || x.code === code) && (!id || x.ids.includes(id)));
+      if (!asText) return list;
+      if (!list.length) return 'Inga varningar.';
+      const f = [level && `level: '${level}'`, code && `code: '${code}'`, id && `id: '${id}'`].filter(Boolean);
+      return paged(list.map((x) => `${x.level} ${x.code} ${x.ids.join(' ')}: ${x.message.replace(/^Upplysning: /, '')}`), page, (n) => `warnings({${[...f, 'text: true', `page: ${n}`].join(', ')}})`);
     },
     preview(on = true) {
       setMode(on ? 'preview' : 'design');
@@ -4952,6 +4969,16 @@ open(text) ersätter utan fråga. sql() ger bara text, med ROLLBACK.`;
     docs: () => state.docs.map((d, i) => ({ index: i, active: i === state.active, name: (i === state.active ? state.name || state.fileName : d.name || d.fileName) || '', kind: d.tpl.kind === 'overlay' ? 'överlagrad mall' : 'rapportmall' })),
     activate(i) { noBatch('activate'); if (!state.docs[i]) throw new Error(`Ingen mall med index ${i}.`); activate(i); return api.info(); },
   };
+  // Senaste felet sparas, eftersom vissa webbläsarverktyg visar ett kastat fel som "failed" utan meddelande.
+  let lastErr = null;
+  for (const [k, fn] of Object.entries(api)) {
+    if (typeof fn !== 'function') continue;
+    api[k] = function (...args) {
+      try { return fn.apply(this, args); } catch (e) { lastErr = { method: k, message: e.message, at: new Date().toISOString() }; throw e; }
+    };
+  }
+  /** Senaste felet från ett API-anrop: {method, message, at}, eller null. */
+  api.lastError = () => lastErr;
   window.rtplEditor = api;
 })();
 
