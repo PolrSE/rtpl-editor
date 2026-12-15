@@ -1968,12 +1968,13 @@ function showHome(on = true) {
 function renderExamples() {
   $('#examples').innerHTML = examples().map((x) => `<button data-example="${esc(x.id)}"><b>${esc(x.title)}</b><span>${esc(x.description)}</span></button>`).join('');
 }
-function openExample(id) {
+function openExample(id, force = false) {
   const x = examples().find((e) => e.id === id);
-  if (!x || !tryLoad(x.text, null, `${x.id}.rtpl`)) return;
+  if (!x || !tryLoad(x.text, null, `${x.id}.rtpl`, { force })) return false;
   // Biblioteket kan redan ha lagt till samma överlagring när mallen öppnades.
   for (const o of x.overlays ?? []) if (!state.docs.some((d) => d.name === o.name)) addOverlay(o.text, null, o.name, `${o.name}.rtpl`);
   activate(0);
+  return true;
 }
 
 function renderPage() {
@@ -4244,8 +4245,26 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     return out;
   };
   const geomOf = (it) => { const g = realGeom(it); return { x: g.x, y: g.y, width: g.w, height: g.h }; };
-  /** Kör en ändring och ger varningarna som tillkom (som text, ur warnings()). */
+  /**
+   * Delar en lång text i sidor på högst 900 tecken, eftersom verktyg kapar svar runt 1 000 tecken.
+   * Sista raden säger vilken sida det är och hur nästa hämtas.
+   */
+  const paged = (lines, page, next) => {
+    const pages = [[]];
+    let len = 0;
+    for (const l of lines) {
+      const line = l.length > 880 ? l.slice(0, 877) + '…' : l;
+      if (len + line.length + 1 > 860 && pages.at(-1).length) { pages.push([]); len = 0; }
+      pages.at(-1).push(line); len += line.length + 1;
+    }
+    const n = num('page', page ?? 1, 1);
+    if (n > pages.length) throw new Error(`Det finns ${pages.length} sidor.`);
+    const out = pages[n - 1].join('\n');
+    return pages.length === 1 ? out : `${out}\n(sida ${n} av ${pages.length}${n < pages.length ? `, nästa: ${next(n + 1)}` : ''})`;
+  };
+  /** Kör en ändring och ger varningarna som tillkom (som text, ur warnings()). Inuti batch tomt: mellanlägen räknas inte. */
   const withNewWarnings = (fn) => {
+    if (batching) { fn(); return []; }
     const before = new Set(api.warnings());
     fn();
     return api.warnings().filter((w) => !before.has(w));
@@ -4318,8 +4337,8 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
   /** Skrivbara egenskaper per objekttyp, ur samma listor som egenskapspanelen och set() använder. */
   /** En rad per metod: anrop och vad den ger. help('api') listar alla, help('<metod>') en. */
   const SIGS = {
-    help: "(ämne?) → text. Ämnen: 'api', en metod, 'exempel', 'set', 'format'",
-    info: '() → typ, version, namn, antal ramar/fönster/fält, changed, markering',
+    help: "(ämne?, sida?) → text. Ämnen: 'api', en metod, 'exempel', 'set', 'format'. Långa svar delas i sidor: help('api', 2)",
+    info: '() → typ, version, namn, antal ramar/fönster/fält, changed, markering. Utan öppen mall: autosave, det autosparade läget',
     docs: '() → öppna mallar [{index, active, name, kind}]',
     activate: '(index) → byter aktiv mall, ger info()',
     layout: '({parent, kind, all, overlays, text}?) → alla objekt [{id, type, text, x, y, w, h, size, color}]. Med text true en rad per objekt. Överlagrade mallar med overlays true (id slutar på @index, bara läsa), NoName med all true',
@@ -4328,7 +4347,9 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     measure: '(text, typsnitt | id) → {width, height} i pt',
     set: '(id, {egenskap: värde}) → get(id) plus before {x, y, width, height} och warnings (bara nya). right: högerkant i pt, pad: luft i pt för fast text',
     addField: "(fönsterId, {prompt | type: 'data', name, table, x, y, width, right, ...}) → nya fältet + warnings",
-    move: '(id | [id], dx, dy) → [{id, x, y, before, warnings (nya)}], ett ångra-steg',
+    move: '(id | [id], dx, dy) → [{id, x, y, before, warnings (nya)}], ett ångra-steg. Inuti batch och apply är warnings tom; läs warnings() efteråt',
+    spaceRows: '([[ledtext, fält], [ledtext, fält], ...], step, {start}?) → {rows, warnings}; jämnt radavstånd i ett ångra-steg',
+    openExample: "('faktura' | 'plock') → info(); ersätter utan att fråga",
     resize: '(id, bredd, höjd) → objektet',
     duplicate: '(id, {dx, dy}?) → kopian (standard 12 pt ned)',
     remove: '(id | [id]) → info()',
@@ -4341,7 +4362,7 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     snapshots: '() → [{id, name, at, current}]',
     restore: "(id | namn | 'original') → info(); går att ångra",
     forget: '(id | namn) → snapshots(); tar bort en sparad version',
-    diff: "('original' | id)? → ändrade rader [{line, original, current}]",
+    diff: "('original' | id, {text, page}?) → ändrade rader [{line, original, current}]; med text true bara de värden som skiljer, i sidor",
     undo: '() → info()', redo: '() → info()',
     changed: '() → true om mallen skiljer sig från originalet',
     warnings: '() → mallens kontroll som text: utanför sidan, ram eller fönster, dubbletter, fält som överlappar i samma fönster och fast text bredare än sitt fält. Skrollfönster på samma plats och NoName räknas inte. Avsiktliga överlapp ger rader som börjar med Upplysning',
@@ -4439,14 +4460,14 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     version: 1,
     /** Översikt. help('set') listar skrivbara egenskaper, help('set', 'text') bara för en objekttyp. */
     help(topic, kind) {
-      if (topic === 'set') return setHelp(kind);
+      if (topic === 'set') return typeof kind === 'number' ? paged(setHelp().split('\n'), kind, (n) => `help('set', ${n})`) : setHelp(kind);
       if (topic === 'addField') return [
         `addField${SIGS.addField}`,
         "Fast text: {prompt, x, y} eller right i stället för x. Bredden blir textens om width saknas.",
         "Datafält: {type: 'data', name, table, x, y, width}. width i pt räknas om till tecken.",
         'Typsnittet ärvs från fönstrets sista fält av samma slag. Övriga egenskaper som i set: help(\'set\', \'text\') eller help(\'set\', \'data\').',
       ].join('\n');
-      if (topic === 'api') return Object.entries(SIGS).map(([k, v]) => `${k}${v}`).join('\n');
+      if (topic === 'api') return paged(Object.entries(SIGS).map(([k, v]) => `${k}${v}`), kind, (n) => `help('api', ${n})`);
       if (typeof topic === 'string' && SIGS[topic]) return `${topic}${SIGS[topic]}`;
       if (topic === 'exempel') return [
         'Flytta ett datafält och dess ledtext 10 pt ned, se om något krockar och ångra i så fall:',
@@ -4490,7 +4511,11 @@ open(text) ersätter utan fråga. sql() ger bara text, med ROLLBACK.`;
       return api.docs();
     },
     info() {
-      if (!state.tpl) return { open: false };
+      if (!state.tpl) {
+        // Det autosparade läget (Fortsätt där du var) och om det har ändringar mot sina original.
+        const w = readJson(AUTO_KEY);
+        return { open: false, autosave: w?.docs?.length ? { saved: w.saved ?? null, summary: describe(w), changed: w.docs.filter((d) => d.current !== d.original).length } : null };
+      }
       const t = state.tpl;
       return {
         open: true, kind: t.kind === 'overlay' ? 'överlagrad mall' : 'rapportmall', version: t.version, name: state.name || state.fileName || '',
@@ -4629,6 +4654,28 @@ open(text) ersätter utan fråga. sql() ger bara text, med ROLLBACK.`;
       failedToast(before);
       return api.selection();
     },
+    /** Öppnar ett av exemplen ('faktura', 'plock') utan att fråga, som open(). */
+    openExample(id) {
+      noBatch('openExample');
+      const ids_ = examples().map((x) => x.id);
+      if (!ids_.includes(id)) throw new Error(`Okänt exempel ${id}. Finns: ${ids_.join(', ')}.`);
+      const lost = state.docs.reduce((n, d, i) => n + (i === state.active ? state.snaps : d.snaps ?? []).length, 0);
+      openExample(id, true);
+      return lost ? { ...api.info(), lostSnapshots: lost } : api.info();
+    },
+    /**
+     * Jämnt radavstånd: rows är rader uppifrån och ned, varje rad ett id eller en lista id som flyttas tillsammans
+     * (t.ex. ledtext och datafält). Första raden står kvar, eller hamnar på start; nästa hamnar step pt längre ned.
+     */
+    spaceRows(rows, step, { start } = {}) {
+      if (!Array.isArray(rows) || rows.length < 2) throw new Error('rows ska vara en lista med minst två rader, varje rad ett id eller en lista id.');
+      const groups = rows.map((r) => ids(r).map(item));
+      const st = num('step', step);
+      const y0 = start === undefined ? realGeom(groups[0][0]).y : num('start', start);
+      const before = groups.map((g) => realGeom(g[0]).y);
+      const warnings = withNewWarnings(() => edit(() => groups.forEach((g, i) => { const dy = y0 + i * st - realGeom(g[0]).y; g.forEach((it) => moveBy(it, 0, dy)); })));
+      return { rows: groups.map((g, i) => ({ ids: g.map((it) => it.id), before: before[i], y: realGeom(state.byId.get(g[0].id)).y })), warnings };
+    },
     /**
      * Textens bredd och höjd i pt. font är ett objekt {face, size, bold, italic} eller id för ett fält eller
      * fönster vars typsnitt används. Mäts i webbläsaren, så Jeeves utskrift kan skilja ett par procent.
@@ -4650,8 +4697,9 @@ open(text) ersätter utan fråga. sql() ger bara text, med ROLLBACK.`;
      * Alla objekt i ett anrop: id, typ, text, läge, storlek, typsnittsstorlek och färg. Valfritt {parent, kind}.
      * NoName-platshållare tas med bara med {all: true}.
      */
-    layout({ parent, kind, all = false, overlays = false, text: asText = false } = {}) {
+    layout({ parent, kind, all = false, overlays = false, text: asText = false, page } = {}) {
       need();
+      if (page !== undefined && !asText) throw new Error('page gäller bara med text: true.');
       const extra = overlays ? overlayItems() : [];
       const rows = [...state.items, ...extra].filter((it) => (all || !isPlaceholder(it)) && (!kind || it.kind === kind) && (!parent || it.parent?.id === parent || it.parent?.parent?.id === parent)).map((it) => {
         const v = it.view, g = realGeom(it);
@@ -4663,7 +4711,9 @@ open(text) ersätter utan fråga. sql() ger bara text, med ROLLBACK.`;
       });
       // En rad per objekt: id, typ, text, x y, bredd x höjd, storlek och färg. Kortare än JSON för verktyg med längdgräns.
       if (!asText) return rows;
-      return rows.map((o) => [o.id, o.type, `"${o.text}"`, `${o.x} ${o.y}`, `${o.w}x${o.h}`, o.size ? `${o.size}pt${o.bold ? ' fet' : ''}` : '', o.color && o.color !== '#000000' ? o.color : '', o.hidden ? 'gömd' : '', o.overlay ? `(${o.overlay})` : ''].filter(Boolean).join(' ')).join('\n');
+      const lines = rows.map((o) => [o.id, o.type, `"${o.text}"`, `${o.x} ${o.y}`, `${o.w}x${o.h}`, o.size ? `${o.size}pt${o.bold ? ' fet' : ''}` : '', o.color && o.color !== '#000000' ? o.color : '', o.hidden ? 'gömd' : '', o.overlay ? `(${o.overlay})` : ''].filter(Boolean).join(' '));
+      const opts = (n) => `layout({${[parent && `parent: '${parent}'`, kind && `kind: '${kind}'`, all && 'all: true', overlays && 'overlays: true', 'text: true', `page: ${n}`].filter(Boolean).join(', ')}})`;
+      return paged(lines, page, opts);
     },
     select(idList) { selectIds(idList ? ids(idList) : []); return api.selection(); },
     selection: () => (state.sel ? [state.sel, ...state.extra] : []),
@@ -4717,7 +4767,7 @@ open(text) ersätter utan fråga. sql() ger bara text, med ROLLBACK.`;
     },
     /** Sparade versioner för den aktiva mallen. current är sant för den som motsvarar mallen just nu. */
     snapshots() {
-      need();
+      if (!state.tpl) return [];
       const cur = state.tpl.serialize();
       return state.snaps.map((x) => ({ id: x.id, name: x.name, at: x.at, current: x.text === cur }));
     },
@@ -4741,12 +4791,24 @@ open(text) ersätter utan fråga. sql() ger bara text, med ROLLBACK.`;
      * Raderna som skiljer mot originalet (eller en sparad version): [{line, original, current}], line räknas från 1
      * i nuvarande text (i originalet för borttagna rader). Tom lista när mallen är oförändrad.
      */
-    diff(against = 'original') {
+    diff(against = 'original', { text: asText = false, page } = {}) {
       need();
       const base = against === 'original' ? state.original : state.snaps.find((x) => x.id === against || (x.name && x.name === against))?.text;
       if (base == null) throw new Error(`Ingen sparad version ${against}. Ange 'original' eller ett id från snapshots().`);
       const a = base.split(/\r?\n/), b = state.tpl.serialize().split(/\r?\n/);
-      return diffLines(a, b).filter((r) => r[0] !== 'eq').map(([op, i, j]) => ({ line: (j >= 0 ? j : i) + 1, original: i >= 0 ? a[i] : null, current: j >= 0 ? b[j] : null }));
+      const rows = diffLines(a, b).filter((r) => r[0] !== 'eq').map(([op, i, j]) => ({ line: (j >= 0 ? j : i) + 1, original: i >= 0 ? a[i] : null, current: j >= 0 ? b[j] : null }));
+      if (!asText) return rows;
+      if (!rows.length) return 'Inga skillnader.';
+      // Ändrade rader visar bara de kommaseparerade värden som skiljer, med värdets nummer (från 1).
+      const lines = rows.map((r) => {
+        if (r.original == null) return `rad ${r.line} tillagd: ${r.current}`;
+        if (r.current == null) return `rad ${r.line} borttagen: ${r.original}`;
+        const o = r.original.split(','), c = r.current.split(',');
+        const ch = [];
+        for (let k = 0; k < Math.max(o.length, c.length); k++) if (o[k] !== c[k]) ch.push(`värde ${k + 1}: ${o[k] ?? '–'} → ${c[k] ?? '–'}`);
+        return `rad ${r.line}: ${ch.join(', ')}`;
+      });
+      return paged(lines, page, (n) => `diff('${against}', {text: true, page: ${n}})`);
     },
     /** Mallen som text, klar att spara i kolumnen template. */
     template: () => (need(), state.tpl.serialize()),

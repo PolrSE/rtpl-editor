@@ -606,7 +606,8 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
   });
 
   test('agentstöd: signaturer, exempel, ledtext, before och nya varningar, docs()-namn', async () => {
-    const api = await ed<string>('help', 'api');
+    const allPages = async (fn: (n: number) => Promise<string>) => { let out = '', n = 1; for (;;) { const t = await fn(n); out += '\n' + t; const m = t.match(/\(sida (\d+) av (\d+)/); if (!m || m[1] === m[2]) return out; n++; } };
+    const api = await allPages((n) => ed<string>('help', 'api', n));
     for (const m of ['move(', 'set(', 'batch(', 'layout(', 'measure(', 'restore(']) assert.ok(api.includes('\n' + m) || api.startsWith(m), m);
     assert.match(await ed<string>('help', 'move'), /^move\(id \| \[id\], dx, dy\)/);
     assert.match(await ed<string>('help', 'exempel'), /undo\(\)/);
@@ -680,8 +681,9 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
 
   test('agentstöd 3: layout som text, kort move-svar, förlorade versioner, statustext', async () => {
     await open(faktura.text);
-    const txt = await ed<string>('layout', { text: true });
     const rows = await ed<any[]>('layout');
+    let txt = '', n = 1;
+    for (;;) { const t = await ed<string>('layout', { text: true, page: n }); assert.ok(t.length < 1000, `sida ${n}: ${t.length}`); txt += (txt ? '\n' : '') + t.replace(/\n\(sida \d+ av \d+.*\)$/, ''); if (!/nästa:/.test(t)) break; n++; }
     assert.equal(txt.split('\n').length, rows.length);
     assert.match(txt, /"FAKTURA" 380 112 \d+x\d+ 16pt fet/);
     assert.ok(txt.length < JSON.stringify(rows).length / 2, 'textformen är kortare');
@@ -694,6 +696,40 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     assert.equal(info.lostSnapshots, 1);
     assert.equal((await ed<any>('open', faktura.text)).lostSnapshots, undefined);
     assert.match(await ed<string>('help', 'snapshot'), /lostSnapshots/);
+  });
+
+  test('agentstöd 4: sidor under 1 000 tecken, diff som text, spaceRows, openExample, inga mellanlägesvarningar', async () => {
+    for (const [t, k] of [['api', 1], ['api', 2], ['set', 1], ['set', 2]] as const) {
+      const h = await ed<string>('help', t, k);
+      assert.ok(h.length < 1000, `help(${t}, ${k}): ${h.length}`);
+      assert.match(h, /\(sida \d+ av \d+/);
+    }
+    assert.match(await edError('help', 'api', 99) ?? '', /Det finns \d+ sidor/);
+
+    const info = await ed<any>('openExample', 'faktura');
+    assert.equal(info.open, true);
+    assert.equal((await ed<any[]>('docs')).length, 2, 'överlagringen öppnas med');
+    assert.equal(await ed('template'), faktura.text);
+    assert.match(await edError('openExample', 'nej') ?? '', /Finns: faktura, plock/);
+
+    const names = ['faktnr', 'faktdat', 'forfdat', 'ftgnr', 'kundref'];
+    const rows = [] as string[][];
+    for (const n of names) { const f = (await ed<any[]>('find', { kind: 'field', name: n }))[0]; rows.push([(await ed<any>('get', f.id)).label.id, f.id]); }
+    const r = await ed<any>('spaceRows', rows, 15);
+    assert.deepEqual(r.rows.map((x: any) => x.y), [140, 155, 170, 185, 200]);
+    assert.deepEqual(r.warnings, []);
+    for (const row of rows) { const [a, b] = await Promise.all(row.map((id) => ed<any>('get', id))); assert.equal(a.y, b.y); }
+    const d = await ed<string>('diff', 'original', { text: true });
+    assert.equal(d.split('\n').length, 8);
+    assert.match(d, /^rad \d+: värde \d+: 153 → 155/);
+    await ed('undo');
+    assert.equal(await ed('diff', 'original', { text: true }), 'Inga skillnader.');
+
+    // Mellanlägen i apply ger inga varningar: Förfallodatum hamnar tillfälligt på Kundnummer.
+    const a = await ed<any[]>('apply', [['move', rows[2], 0, 13], ['move', rows[3], 0, 13], ['move', rows[4], 0, 13]]);
+    assert.ok(a.every((x) => x.every((y: any) => y.warnings.length === 0)));
+    await ed('undo');
+    assert.equal(await ed('template'), faktura.text);
   });
 
   test('set: width och height är alias för length och isLinked på fast text', async () => {
