@@ -100,7 +100,7 @@ Exempel: lägg en fast text i fotens fönster.
 rtplEditor.addField('window:2.0', { prompt: 'Exempelbolaget AB, Exempelgatan 1', x: 40, y: 745, width: 200 });
 ```
 
-Id:n har formen `frame:0`, `window:0.2` och `field:0.2.5` och räknas om när objekt läggs till eller tas bort. Hämta dem igen med `find()` efter sådana ändringar. Fel kastas som undantag med en förklaring, och allt går att ångra.
+Id:n har formen `frame:0`, `window:0.2` och `field:0.2.5` och räknas om när objekt läggs till eller tas bort. Hämta dem igen med `find()` efter sådana ändringar. Fel kastas som undantag med en förklaring, och allt går att ångra. Värdena kontrolleras: tal ska vara ändliga (numeriska strängar som `'50'` godtas), `size` och storlekar i `resize` minst 1, och ja/nej-egenskaper tar bara `true`/`false` eller `1`/`0`. Ett ogiltigt värde ändrar inte mallen och lämnar inget ångra-steg.
 
 Exempel för en agent: *Öppna mallen, gör alla fält i fönstret rbhoe fetstilade och hämta SQL:en.*
 

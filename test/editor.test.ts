@@ -333,6 +333,54 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     assert.equal(await ed('changed'), false);
   });
 
+  test('ogiltiga tal och ja/nej-värden kastar innan mallen ändras, utan ångra-steg', async () => {
+    await open(faktura.text);
+    const field = await firstField();
+    const fx = (await ed<any[]>('find', { kind: 'field' })).find((f) => f.type === 'fast text');
+    const win = (await ed<any[]>('find', { kind: 'window' }))[0];
+    // En giltig ändring först: om ett felaktigt anrop lämnade ett ångra-steg skulle undo() inte nå originalet.
+    await ed('set', field.id, { x: field.x + 1 });
+    const changed = await ed<string>('template');
+    const cases: [string, unknown[], RegExp][] = [
+      ['set', [field.id, { x: 'abc' }], /x ska vara ett tal, fick "abc"/],
+      ['set', [field.id, { y: '' }], /y ska vara ett tal/],
+      ['set', [field.id, { penSize: 'tjock' }], /penSize ska vara ett tal/],
+      ['set', [win.id, { width: 'bred' }], /width ska vara ett tal/],
+      ['set', [field.id, { size: 'stor' }], /size ska vara ett tal/],
+      ['set', [field.id, { size: 0 }], /size ska vara minst 1/],
+      ['set', [field.id, { size: 0.4 }], /size ska vara minst 1/],
+      ['set', [field.id, { bold: 'nej' }], /bold är ja\/nej/],
+      ['set', [field.id, { invisible: 'nej' }], /invisible är ja\/nej/],
+      ['set', [field.id, { invisible: 2 }], /invisible är ja\/nej/],
+      ['set', [win.id, { scaling: 'ja' }], /scaling är ja\/nej/],
+      ['set', [fx.id, { width: 'abc' }], /width ska vara ett tal/],
+      ['set', [field.id, { prompt: null }], /prompt ska vara text/],
+      ['addField', [win.id, { prompt: 'x', x: 'abc' }], /x ska vara ett tal/],
+      ['addField', [win.id, { prompt: 'x', y: undefined }], /y ska vara ett tal, fick undefined/],
+      ['move', [field.id, 'abc', 0], /dx ska vara ett tal/],
+      ['move', [field.id, 0, NaN], /dy ska vara ett tal/],
+      ['duplicate', [field.id, { dx: 'abc' }], /dx ska vara ett tal/],
+      ['resize', [fx.id, 'abc', 10], /bredd ska vara ett tal/],
+      ['resize', [fx.id, 0, 10], /bredd ska vara minst 1/],
+      ['resize', [win.id, 100, -5], /höjd ska vara minst 1/],
+    ];
+    for (const [fn, args, re] of cases) {
+      // NaN och undefined går inte genom JSON: skicka argumenten som källkod.
+      const src = args.map((a) => a === undefined ? 'undefined' : Number.isNaN(a) ? 'NaN' : JSON.stringify(a, (_k, v) => v === undefined ? '__U__' : v).replace(/"__U__"/g, 'undefined')).join(',');
+      const err = await page.eval<string | null>(`(() => { try { rtplEditor.${fn}(${src}); return null } catch (e) { return e.message } })()`);
+      assert.match(err ?? 'inget fel', re, `${fn}(${src})`);
+      assert.equal(await ed('template'), changed, `${fn}(${src}) ändrade mallen`);
+    }
+    await ed('undo');
+    assert.equal(await ed('template'), faktura.text, 'inget ångra-steg från de felaktiga anropen');
+    // Numeriska strängar och 1/0 godtas fortfarande.
+    await ed('set', field.id, { x: '50', invisible: 1, bold: 0, size: '9' });
+    const g = await ed<any>('get', field.id);
+    assert.deepEqual([g.x, g.props.invisible, g.font.bold, g.font.size], [50, true, false, 9]);
+    await ed('undo');
+    assert.equal(await ed('template'), faktura.text);
+  });
+
   test('set: width och height är alias för length och isLinked på fast text', async () => {
     await open(faktura.text);
     const fx = (await ed<any[]>('find', { kind: 'field' })).find((f) => f.type === 'fast text');

@@ -2972,13 +2972,31 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     try { fn(); } catch (e) { load(state.undo.pop()); throw e; }
     if (structural) load(state.tpl.serialize()); else renderAll();
   };
+  const shown = (v) => (v === undefined ? 'undefined' : typeof v === 'number' && !Number.isFinite(v) ? String(v) : JSON.stringify(v));
+  /** Ett ändligt tal, avrundat till heltal. Numeriska strängar som '50' godtas; tomt, NaN och Infinity kastar. */
+  const num = (k, val, min = -Infinity) => {
+    const n = typeof val === 'number' ? val : typeof val === 'string' && val.trim() !== '' ? Number(val) : NaN;
+    if (!Number.isFinite(n)) throw new Error(`${k} ska vara ett tal, fick ${shown(val)}.`);
+    if (n < min) throw new Error(`${k} ska vara minst ${min}, fick ${shown(val)}.`);
+    return Math.round(n);
+  };
+  /** Ja/nej: bara true/false eller 1/0, så att t.ex. 'nej' inte tolkas som ja. */
+  const yesNo = (k, val) => {
+    if (val === true || val === 1) return true;
+    if (val === false || val === 0) return false;
+    throw new Error(`${k} är ja/nej och tar true/false eller 1/0, fick ${shown(val)}.`);
+  };
+  const text = (k, val) => {
+    if (typeof val !== 'string' && !(typeof val === 'number' && Number.isFinite(val))) throw new Error(`${k} ska vara text, fick ${shown(val)}.`);
+    return String(val);
+  };
   const setFont = (font, k, val) => {
     if (!font) throw new Error('Objektet har inget typsnitt.');
-    if (k === 'face') font.set('faceName', String(val));
-    if (k === 'size') { const pt = Math.max(1, Number(val) || 10); font.set('printerHeight', -Math.round(pt)); font.set('height', -Math.round(pt * 96 / 72)); }
-    if (k === 'bold') font.set('weight', val ? 700 : 400);
-    if (k === 'italic') font.set('italic', val ? 255 : 0);
-    if (k === 'underline') font.set('underline', val ? 1 : 0);
+    if (k === 'face') font.set('faceName', text(k, val));
+    if (k === 'size') { const pt = num(k, val, 1); font.set('printerHeight', -pt); font.set('height', -Math.round(pt * 96 / 72)); }
+    if (k === 'bold') font.set('weight', yesNo(k, val) ? 700 : 400);
+    if (k === 'italic') font.set('italic', yesNo(k, val) ? 255 : 0);
+    if (k === 'underline') font.set('underline', yesNo(k, val) ? 1 : 0);
     if (k === 'color') {
       const h = String(val).replace('#', '');
       if (!/^[0-9a-f]{6}$/i.test(h)) throw new Error('Färg anges som #rrggbb.');
@@ -3029,8 +3047,7 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
   };
   /** width och height för fält: fast text har bredd och höjd i pt, ett datafält har längd i tecken. */
   const setFieldSize = (it, k, val) => {
-    const v = it.view, n = Math.round(Number(val));
-    if (!Number.isFinite(n) || n < 1) throw new Error(`${k} anges i pt och ska vara minst 1.`);
+    const v = it.view, n = num(k, val, 1);
     if (v.isBitmap) throw new Error('En bitmapps storlek kommer från bildfilen och skalan (cornerDiameter, %). width och height går inte att sätta.');
     if (v.isFixedText) { v.set(k === 'width' ? 'length' : 'isLinked', n); return; }
     if (k === 'height') throw new Error('Höjden på ett datafält följer typsnittet. Ändra size i stället.');
@@ -3054,8 +3071,8 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
       if (!p) throw new Error(`Okänd egenskap ${k}. Giltiga: ${[...list.map((x) => x[0]), ...(isField ? ['width', 'height'] : []), ...(it ? FONT_KEYS : [])].join(', ')}. Se rtplEditor.help('set').`);
       if (p[3]?.readonly) throw new Error(`${k} är skrivskyddad: värdet sätts av Jeeves.`);
       const t = p[2];
-      if (it && (k === 'x' || k === 'y')) { const n = Math.round(Number(val)); moveBy(it, k === 'x' ? n - view.int('x') : 0, k === 'y' ? n - view.int('y') : 0); continue; }
-      view.set(k, t === 'yn' ? !!val : t === 'b01' ? (val ? 1 : 0) : t === 'int' || t === 'enum' ? Math.round(Number(val)) : String(val));
+      if (it && (k === 'x' || k === 'y')) { const n = num(k, val); moveBy(it, k === 'x' ? n - view.int('x') : 0, k === 'y' ? n - view.int('y') : 0); continue; }
+      view.set(k, t === 'yn' ? yesNo(k, val) : t === 'b01' ? (yesNo(k, val) ? 1 : 0) : t === 'int' || t === 'enum' ? num(k, val) : text(k, val));
     }
   };
   const failedToast = (before) => { if (state.undo.length === before) throw new Error($('#toast').textContent || 'Det gick inte.'); };
@@ -3168,20 +3185,23 @@ sql() ger SQL som text, kör inget och slutar med ROLLBACK. Id ändras efter add
     },
     move(idList, dx = 0, dy = 0) {
       const its = ids(idList).map(item);
-      edit(() => its.forEach((it) => moveBy(it, Math.round(dx), Math.round(dy))));
+      const ndx = num('dx', dx), ndy = num('dy', dy);
+      edit(() => its.forEach((it) => moveBy(it, ndx, ndy)));
       return its.map((it) => brief(state.byId.get(it.id)));
     },
     /** Bredd och höjd i pt. Ett datafält har längd i tecken, så bredden räknas om. */
     resize(id, width, height) {
       const it = item(id);
       const g = realGeom(it);
-      edit(() => setSize(it, width ?? g.w, height ?? g.h));
+      const w = width == null ? g.w : num('bredd', width, 1), h = height == null ? g.h : num('höjd', height, 1);
+      edit(() => setSize(it, w, h));
       return brief(state.byId.get(id));
     },
     /** Duplicerar ett objekt med innehåll, förskjutet dx/dy pt (standard 12 pt nedåt). Ger den nya kopians id. */
     duplicate(id, { dx = 0, dy = 12 } = {}) {
       const it = item(id);
-      edit(() => shiftNode(duplicateNode(it.node), it.kind, dx, dy), true);
+      const ndx = num('dx', dx), ndy = num('dy', dy);
+      edit(() => shiftNode(duplicateNode(it.node), it.kind, ndx, ndy), true);
       const newId = it.kind + ':' + [...it.path.slice(0, -1), it.path.at(-1) + 1].join('.');
       select(newId);
       return brief(state.byId.get(newId));
