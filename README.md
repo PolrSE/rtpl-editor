@@ -64,7 +64,18 @@ Tryck `?` i editorn för hela listan med kortkommandon.
 Editorn går att styra exakt utan mus, till exempel av Claude i Chrome eller ett eget skript i konsolen. Det är säkrare än att klicka och dra, eftersom koordinater och värden sätts exakt.
 
 - **Tillgängliga namn:** varje objekt i ytan har ett namn med typ, term, position och id, till exempel *Fält ftgnamn, x 317 y 105, 180 × 12 pt (field:0.6.0)*. Alla fält i egenskapspanelen har etiketter.
-- **API:** `window.rtplEditor`. Kör `rtplEditor.help()` för en översikt.
+- **API:** `window.rtplEditor`. `rtplEditor.help()` ger en kort översikt (under 1 000 tecken) med arbetsgång och vilka anrop som bara läser och vilka som ändrar mallen.
+- **Synligt på sidan:** längst ner i ytan står *JS-API för automation och AI-agenter: rtplEditor.help()*, på startskärmen, i alla tre lägena och även när sidopanelerna är dolda. En agent som bara läser sidtexten eller tillgänglighetsträdet hittar alltså API:t. Raden är en knapp som visar samma text som `help()` i en ruta på sidan, utan dialogruta som blockerar.
+
+Rekommenderad arbetsgång: `info()` → `find()` → `get(id)` → ändra med `set`, `move` eller `resize` → `changed()` → `preview(true)` för att granska → `sql()`.
+
+| Typ | Anrop |
+|---|---|
+| Läser bara | `help`, `info`, `docs`, `find`, `get`, `selection`, `template`, `changed`, `warnings` |
+| Ändrar mallen, går att ångra | `set`, `move`, `resize`, `duplicate`, `remove`, `paste`, `reorder`, `undo`, `redo` |
+| Öppnar mallar | `open` (ersätter de öppna utan att fråga), `openOverlay`, `activate` |
+| Ändrar bara vyn eller markeringen | `select`, `copy`, `preview`, `mode` |
+| Ger SQL som text | `sql()` kör ingenting. Den fyller i och sparar SQL-uppgifterna (namn, pgm, ForetagKod, sprakkod) men ändrar inte mallen |
 
 | Anrop | Gör |
 |---|---|

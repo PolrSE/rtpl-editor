@@ -267,6 +267,31 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     assertValid(await ed('template'));
   });
 
+  test('API-raden syns i <main> i alla lägen, och knappen visar help() utan dialogruta', async () => {
+    const mainText = () => page.eval<string>(`document.querySelector('main').innerText`);
+    const help = await ed<string>('help');
+    assert.ok(help.length < 1000, `help() ska vara kort (${help.length} tecken)`);
+    for (const w of ['info()', 'find(', 'get(id)', 'changed()', 'preview(true)', 'sql(', 'ROLLBACK', 'Läser bara', 'Ändrar mallen']) assert.ok(help.includes(w), w);
+    await open(faktura.text);
+    await page.eval(`document.querySelector('#bHome').click()`);
+    assert.ok(await page.eval<boolean>(`document.body.classList.contains('home')`));
+    assert.match(await mainText(), /rtplEditor\.help\(\)/, 'startskärmen');
+    for (const m of ['design', 'preview', 'code']) {
+      await ed('mode', m);
+      assert.match(await mainText(), /rtplEditor\.help\(\)/, `läge ${m}`);
+    }
+    await ed('mode', 'design');
+    await page.eval(`document.querySelector('#bPanelL').click(), document.querySelector('#bPanelR').click()`);
+    assert.match(await mainText(), /rtplEditor\.help\(\)/, 'båda panelerna dolda');
+    assert.match(await page.eval<string>(`document.querySelector('#bApi').getAttribute('aria-label')`), /rtplEditor\.help\(\)/);
+    await page.eval(`document.querySelector('#bApi').click()`);
+    assert.equal(await page.eval<string>(`document.querySelector('#apiHelp').hidden ? '' : document.querySelector('#apiHelp').textContent`), help);
+    assert.equal(await page.eval<string>(`document.querySelector('#bApi').getAttribute('aria-expanded')`), 'true');
+    await page.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+    assert.ok(await page.eval<boolean>(`document.querySelector('#apiHelp').hidden`), 'Esc stänger');
+    await page.eval(`document.querySelector('#bPanelL').click(), document.querySelector('#bPanelR').click()`);
+  });
+
   test('layout: mallen öppnas i sidbredd, panelerna fälls ihop och temat byts', async () => {
     await open(faktura.text);
     await page.eval(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))`);

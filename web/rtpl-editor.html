@@ -169,6 +169,13 @@
   #canvasWrap { overflow: auto; min-height: 0; position: relative; }
   #center { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
   #center > #stage { flex: 1; }
+  #apiBar { position: relative; flex: none; display: flex; justify-content: flex-end; background: var(--panel); border-top: 1px solid var(--line); padding: 0 6px; }
+  #bApi { font-size: 11px; padding: 1px 6px; border-radius: 4px; }
+  #bApi code { font: 11px Consolas, "Cascadia Mono", monospace; }
+  #bApi[aria-expanded=true] { color: var(--text); background: var(--on); }
+  #apiHelp { position: absolute; right: 6px; bottom: calc(100% + 4px); z-index: 40; width: min(620px, calc(100% - 12px)); max-height: 60vh; overflow: auto; box-sizing: border-box; margin: 0;
+    white-space: pre-wrap; background: var(--panel); color: var(--text); border: 1px solid var(--line2); border-radius: var(--r); padding: 10px 12px;
+    font: 12px/1.5 Consolas, "Cascadia Mono", monospace; box-shadow: 0 6px 20px rgba(0,0,0,.15); }
   /* Verktygsraden ligger fast ovanför ritytan, inte ovanpå sidan. */
   #ctool { z-index: 30; display: flex; flex-wrap: wrap; gap: 2px; align-items: center; background: var(--panel); border-bottom: 1px solid var(--line); padding: 3px 8px; }
   body.code #ctool { display: none; }
@@ -445,6 +452,7 @@
     </div>
     <div id="page" hidden></div>
   </div><div id="codeView" hidden></div></div>
+  <div id="apiBar"><button id="bApi" class="ghost" aria-expanded="false" aria-controls="apiHelp" aria-label="JS-API för automation och AI-agenter: rtplEditor.help(). Visar hjälptexten.">JS-API för automation och AI-agenter: <code>rtplEditor.help()</code></button><pre id="apiHelp" role="region" aria-label="Hjälptext från rtplEditor.help()" hidden></pre></div>
   </div>
   <aside class="right"><div class="split" data-side="r" title="Dra för att ändra bredd, dubbelklicka för standard"></div><div id="props" class="props"><p class="muted">Ingen mall öppnad.</p></div></aside>
 </main>
@@ -4194,10 +4202,14 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
 
   const api = {
     version: 1,
-    help: () => `rtplEditor ${api.version}: open(text), openOverlay(text, namn), info(), find({kind, name, table, text}), get(id), set(id, {egenskap: värde}),
-move(ids, dx, dy), resize(id, bredd, höjd), duplicate(id, {dx, dy}), remove(ids), copy(ids), paste(kopia, målId), reorder(id, 'first'|'last'),
-select(ids), selection(), undo(), redo(), template(), changed(), sql({name, pgm, foretagKod, sprakkod}), warnings(), preview(på), mode('design'|'preview'|'code'), docs(), activate(index).
-Koordinater i pt, absoluta på sidan. Typsnitt i set(): face, size (pt), bold, italic, underline, color (#rrggbb). Se README, avsnittet om AI-agenter.`,
+    help: () => `rtplEditor ${api.version}: styr mallen exakt. Mått i pt. Id: frame:0, window:0.2, field:0.2.5, header.
+Arbetsgång: info() → find({kind, name, table, text, parent}) → get(id) → set(id, {egenskap: värde}) → changed() → preview(true) → sql({name, pgm, foretagKod, sprakkod}).
+Läser bara: help, info, docs, find, get, selection, template, changed, warnings.
+Ändrar mallen (går att ångra): set, move(ids, dx, dy), resize(id, b, h), duplicate, remove, paste(kopia, målId), reorder(id, 'first'|'last'), undo, redo.
+Öppnar mallar: open(text) (ersätter utan att fråga), openOverlay(text, namn), activate(i).
+Ändrar bara vyn: select, copy, preview(på), mode('design'|'preview'|'code'). Förhandsvisningen är skrivskyddad.
+sql() ger SQL som text och kör ingenting. Den slutar med ROLLBACK.
+Typsnitt i set(): face, size, bold, italic, underline, color (#rrggbb). Id ändras efter duplicate, remove och paste: kör find() igen. Fel kastas.`,
 
     /** Öppnar en mall (kolumnen template ur rtpl). Ersätter de öppna mallarna utan att fråga. */
     open(text, { fileName = '' } = {}) {
@@ -4337,6 +4349,16 @@ Koordinater i pt, absoluta på sidan. Typsnitt i set(): face, size (pt), bold, i
   };
   window.rtplEditor = api;
 })();
+
+// Raden i ytan gör API:t synligt för den som bara läser sidan. Knappen visar help() utan dialogruta.
+const apiHelpShow = (on) => {
+  if (on) $('#apiHelp').textContent = window.rtplEditor.help();
+  $('#apiHelp').hidden = !on;
+  $('#bApi').setAttribute('aria-expanded', String(on));
+};
+$('#bApi').addEventListener('click', () => apiHelpShow($('#apiHelp').hidden));
+document.addEventListener('mousedown', (e) => { if (!$('#apiHelp').hidden && !e.target.closest('#apiBar')) apiHelpShow(false); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#apiHelp').hidden) { apiHelpShow(false); e.stopPropagation(); } }, true);
 
 </script>
 <div id="helpTip" role="tooltip" hidden></div>
