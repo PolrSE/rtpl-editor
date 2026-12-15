@@ -732,6 +732,34 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     assert.equal(await ed('template'), faktura.text);
   });
 
+  test('agentstöd 5: measure(id), passning i addField, template i sidor, diff mot text', async () => {
+    await open(faktura.text);
+    const start = await ed<string>('template');
+    const f = await ed<any>('addField', 'window:2.0', { prompt: 'Betalas till bankgiro 123-4567', right: 558, y: 770, size: 8 });
+    assert.equal(f.fits, true);
+    assert.ok(f.textWidth > 50 && f.fieldWidth === f.width);
+    const m = await ed<any>('measure', f.id);
+    assert.equal(m.textWidth, f.textWidth);
+    assert.equal(m.fits, true);
+    assert.equal(m.width, (await ed<any>('measure', 'Betalas till bankgiro 123-4567', f.id)).width);
+    await ed('set', f.id, { width: 20 });
+    assert.equal((await ed<any>('measure', f.id)).fits, false);
+    const data = (await ed<any[]>('find', { kind: 'field', name: 'forfdat' }))[0];
+    assert.match(await edError('measure', data.id) ?? '', /bara fast text/);
+    assert.equal((await ed<any>('measure', 'field:9.9.9', { size: 8 })).width > 0, true, 'med typsnitt mäts id:t som text');
+
+    const p1 = await ed<any>('template', { page: 1 });
+    let joined = '';
+    for (let n = 1; n <= p1.pages; n++) joined += (await ed<any>('template', { page: n })).text;
+    assert.equal(joined, await ed('template'));
+    assert.ok(p1.text.length <= 900);
+
+    assert.ok((await ed<any[]>('diff', start)).length > 0);
+    await ed('undo'); await ed('undo');
+    assert.deepEqual(await ed('diff', start), []);
+    assert.equal(await ed('diff', start, { text: true }), 'Inga skillnader.');
+  });
+
   test('set: width och height är alias för length och isLinked på fast text', async () => {
     await open(faktura.text);
     const fx = (await ed<any[]>('find', { kind: 'field' })).find((f) => f.type === 'fast text');
@@ -746,7 +774,9 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
   });
 
   test("help('set') listar skrivbara egenskaper per objekttyp", async () => {
-    const all = await ed<string>('help', 'set');
+    let all = '';
+    for (let n = 1; ; n++) { const t = await ed<string>('help', 'set', n); assert.ok(t.length < 1000); all += '\n' + t; if (!/nästa:/.test(t)) break; }
+    assert.equal(await ed('help', 'set'), await ed('help', 'set', 1), 'help(set) utan sida ger sida 1');
     for (const w of ['Fast text', 'Datafält', 'Fönster', 'Ram', 'Mallhuvud', 'isLinked', 'width och height', 'paperWidth (tal, 0,1 mm, minst 0)', 'frameType (kod: 0 Ingen, 1 Fyrkantig, 2 Rundade hörn)']) assert.ok(all.includes(w), w);
     assert.ok(!all.includes('paintOff'), 'skrivskyddade utelämnas');
     const text = await ed<string>('help', 'set', 'text');

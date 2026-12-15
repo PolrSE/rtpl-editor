@@ -3031,6 +3031,12 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     });
     return out;
   };
+  /** För fast text: textens uppmätta bredd, fältets bredd och om texten får plats (1 pt tolerans, som varningen). */
+  const fitInfo = (it) => {
+    if (it.kind !== 'field' || !it.view.isFixedText) return {};
+    const tw = Math.round(textWidth(it.view.get('prompt'), fontCss(it.view.font)) * 10) / 10, fw = it.view.int('length');
+    return { textWidth: tw, fieldWidth: fw, fits: tw <= fw + 1 };
+  };
   const geomOf = (it) => { const g = realGeom(it); return { x: g.x, y: g.y, width: g.w, height: g.h }; };
   /**
    * Delar en lång text i sidor på högst 900 tecken, eftersom verktyg kapar svar runt 1 000 tecken.
@@ -3125,15 +3131,15 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
   /** En rad per metod: anrop och vad den ger. help('api') listar alla, help('<metod>') en. */
   const SIGS = {
     help: "(ämne?, sida?) → text. Ämnen: 'api', en metod, 'exempel', 'set', 'format'. Långa svar delas i sidor: help('api', 2)",
-    info: '() → typ, version, namn, antal ramar/fönster/fält, changed, markering. Utan öppen mall: autosave, det autosparade läget',
+    info: '() → typ, version, namn, antal ramar/fönster/fält, changed, markering. Utan öppen mall: autosave med changed och example. Mellanversioner autosparas aldrig',
     docs: '() → öppna mallar [{index, active, name, kind}]',
     activate: '(index) → byter aktiv mall, ger info()',
     layout: '({parent, kind, all, overlays, text}?) → alla objekt [{id, type, text, x, y, w, h, size, color}]. Med text true en rad per objekt. Överlagrade mallar med overlays true (id slutar på @index, bara läsa), NoName med all true',
     find: '({kind, name, table, text, parent}?) → objekt [{id, type, name, prompt, table, x, y, width, height}]',
     get: '(id) → egenskaper, typsnitt, och för datafält label: närmaste synliga fasta text till vänster på samma rad (högst 40 pt bort)',
-    measure: '(text, typsnitt | id) → {width, height} i pt',
+    measure: '(text, typsnitt | id) → {width, height} i pt. measure(id) för fast text mäter fältets egen text och ger också fieldWidth och fits',
     set: '(id, {egenskap: värde}) → get(id) plus before {x, y, width, height} och warnings (bara nya). right: högerkant i pt, pad: luft i pt för fast text',
-    addField: "(fönsterId, {prompt | type: 'data', name, table, x, y, width, right, ...}) → nya fältet + warnings",
+    addField: "(fönsterId, {prompt | type: 'data', name, table, x, y, width, right, ...}) → nya fältet + warnings; för fast text också textWidth, fieldWidth och fits",
     move: '(id | [id], dx, dy) → [{id, x, y, before, warnings (nya)}], ett ångra-steg. Inuti batch och apply är warnings tom; läs warnings() efteråt',
     spaceRows: '([[ledtext, fält], [ledtext, fält], ...], step, {start}?) → {rows, warnings}; jämnt radavstånd i ett ångra-steg',
     openExample: "('faktura' | 'plock') → info(); ersätter utan att fråga",
@@ -3149,11 +3155,11 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     snapshots: '() → [{id, name, at, current}]',
     restore: "(id | namn | 'original') → info(); går att ångra",
     forget: '(id | namn) → snapshots(); tar bort en sparad version',
-    diff: "('original' | id, {text, page}?) → ändrade rader [{line, original, current}]; med text true bara de värden som skiljer, i sidor",
+    diff: "('original' | id | malltext, {text, page}?) → ändrade rader [{line, original, current}], tom lista om lika. Med text true bara de värden som skiljer, i sidor",
     undo: '() → info()', redo: '() → info()',
     changed: '() → true om mallen skiljer sig från originalet',
     warnings: '() → mallens kontroll som text: utanför sidan, ram eller fönster, dubbletter, fält som överlappar i samma fönster och fast text bredare än sitt fält. Skrollfönster på samma plats och NoName räknas inte. Avsiktliga överlapp ger rader som börjar med Upplysning',
-    template: '() → mallens rtpl-text',
+    template: '({page}?) → mallens rtpl-text; med page {page, pages, length, text} i bitar om 900 tecken',
     selection: '() → markerade id', select: '(id | [id]) → markeringen',
     preview: '(på, standard true) → läget', mode: "('design' | 'preview' | 'code')? → läget",
     open: '(text, {fileName}?) → info(); ersätter utan att fråga, och sparade versioner försvinner', openOverlay: '(text, namn) → info()',
@@ -3247,7 +3253,7 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     version: 1,
     /** Översikt. help('set') listar skrivbara egenskaper, help('set', 'text') bara för en objekttyp. */
     help(topic, kind) {
-      if (topic === 'set') return typeof kind === 'number' ? paged(setHelp().split('\n'), kind, (n) => `help('set', ${n})`) : setHelp(kind);
+      if (topic === 'set') return kind === undefined || typeof kind === 'number' ? paged(setHelp().split('\n'), kind, (n) => `help('set', ${n})`) : setHelp(kind);
       if (topic === 'addField') return [
         `addField${SIGS.addField}`,
         "Fast text: {prompt, x, y} eller right i stället för x. Bredden blir textens om width saknas.",
@@ -3301,7 +3307,8 @@ open(text) ersätter utan fråga. sql() ger bara text, med ROLLBACK.`;
       if (!state.tpl) {
         // Det autosparade läget (Fortsätt där du var) och om det har ändringar mot sina original.
         const w = readJson(AUTO_KEY);
-        return { open: false, autosave: w?.docs?.length ? { saved: w.saved ?? null, summary: describe(w), changed: w.docs.filter((d) => d.current !== d.original).length } : null };
+        const ex = w?.docs?.length ? examples().find((x) => x.text === w.docs[0].original) : null;
+        return { open: false, autosave: w?.docs?.length ? { saved: w.saved ?? null, summary: describe(w), changed: w.docs.filter((d) => d.current !== d.original).length, example: ex?.id ?? null, snapshots: 0 } : null };
       }
       const t = state.tpl;
       return {
@@ -3383,7 +3390,7 @@ open(text) ersätter utan fråga. sql() ger bara text, med ROLLBACK.`;
       }, true);
       const id = `field:${win.path.join('.')}.${index}`;
       select(id);
-      return { ...brief(state.byId.get(id)), warnings: placementWarnings(state.byId.get(id)) };
+      return { ...brief(state.byId.get(id)), ...fitInfo(state.byId.get(id)), warnings: placementWarnings(state.byId.get(id)) };
     },
     move(idList, dx = 0, dy = 0) {
       const its = ids(idList).map(item);
@@ -3468,6 +3475,13 @@ open(text) ersätter utan fråga. sql() ger bara text, med ROLLBACK.`;
      * fönster vars typsnitt används. Mäts i webbläsaren, så Jeeves utskrift kan skilja ett par procent.
      */
     measure(textValue, font = {}) {
+      // measure(id) med bara ett id: mät fältets egen text i fältets typsnitt.
+      if (arguments.length === 1 && typeof textValue === 'string' && /^(field|window|frame):[\d.]+$/.test(textValue)) {
+        const it = item(textValue);
+        if (it.kind !== 'field' || !it.view.isFixedText) throw new Error(`measure(id) mäter bara fast text. Ange text och typsnitt: measure('text', '${textValue}').`);
+        const m = api.measure(it.view.get('prompt'), it.id);
+        return { ...m, ...fitInfo(it) };
+      }
       let f;
       if (typeof font === 'string') {
         const it = item(font);
@@ -3580,8 +3594,8 @@ open(text) ersätter utan fråga. sql() ger bara text, med ROLLBACK.`;
      */
     diff(against = 'original', { text: asText = false, page } = {}) {
       need();
-      const base = against === 'original' ? state.original : state.snaps.find((x) => x.id === against || (x.name && x.name === against))?.text;
-      if (base == null) throw new Error(`Ingen sparad version ${against}. Ange 'original' eller ett id från snapshots().`);
+      const base = against === 'original' ? state.original : typeof against === 'string' && against.trimStart().startsWith('{') ? against : state.snaps.find((x) => x.id === against || (x.name && x.name === against))?.text;
+      if (base == null) throw new Error(`Ingen sparad version ${against}. Ange 'original', ett id från snapshots() eller en malltext.`);
       const a = base.split(/\r?\n/), b = state.tpl.serialize().split(/\r?\n/);
       const rows = diffLines(a, b).filter((r) => r[0] !== 'eq').map(([op, i, j]) => ({ line: (j >= 0 ? j : i) + 1, original: i >= 0 ? a[i] : null, current: j >= 0 ? b[j] : null }));
       if (!asText) return rows;
@@ -3595,10 +3609,19 @@ open(text) ersätter utan fråga. sql() ger bara text, med ROLLBACK.`;
         for (let k = 0; k < Math.max(o.length, c.length); k++) if (o[k] !== c[k]) ch.push(`värde ${k + 1}: ${o[k] ?? '–'} → ${c[k] ?? '–'}`);
         return `rad ${r.line}: ${ch.join(', ')}`;
       });
-      return paged(lines, page, (n) => `diff('${against}', {text: true, page: ${n}})`);
+      const ref = against.trimStart().startsWith('{') ? 'text' : `'${against}'`;
+      return paged(lines, page, (n) => `diff(${ref}, {text: true, page: ${n}})`);
     },
     /** Mallen som text, klar att spara i kolumnen template. */
-    template: () => (need(), state.tpl.serialize()),
+    template({ page } = {}) {
+      need();
+      const t = state.tpl.serialize();
+      if (page === undefined) return t;
+      // Sidor om 900 tecken, för verktyg som kapar långa svar. Sidorna satta efter varandra ger hela texten.
+      const pages = Math.max(1, Math.ceil(t.length / 900)), n = num('page', page, 1);
+      if (n > pages) throw new Error(`Det finns ${pages} sidor.`);
+      return { page: n, pages, length: t.length, text: t.slice((n - 1) * 900, n * 900) };
+    },
     changed: () => !!state.tpl && state.tpl.serialize() !== state.original,
     /** SQL som uppdaterar raden i rtpl, i en transaktion som slutar med ROLLBACK. */
     sql({ name, pgm, foretagKod, sprakkod } = {}) {
