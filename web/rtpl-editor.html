@@ -4218,18 +4218,30 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
   };
   /**
    * Ledtexten till ett datafält: närmaste fasta text i samma fönster som står på samma rad (y inom 3 pt)
-   * och slutar till vänster om fältet. Formatet kopplar inte ihop dem, så det är en gissning på läget.
+   * och slutar högst 40 pt till vänster om fältet. Gömda fält får ingen. Formatet kopplar inte ihop dem, så det är en gissning på läget.
    */
   const labelOf = (it) => {
-    if (it.kind !== 'field' || it.view.isFixedText || !it.parent) return null;
+    if (it.kind !== 'field' || it.view.isFixedText || !it.parent || isHidden(it)) return null;
     const g = realGeom(it);
     let best = null, bestGap = Infinity;
     for (const f of it.parent.children) {
       if (!f.view.isFixedText || !f.view.get('prompt').trim() || isHidden(f)) continue;
       const h = realGeom(f), gap = g.x - (h.x + h.w);
-      if (Math.abs(h.y - g.y) <= 3 && gap >= -2 && gap < bestGap) { best = f; bestGap = gap; }
+      if (Math.abs(h.y - g.y) <= 3 && gap >= -2 && gap <= 40 && gap < bestGap) { best = f; bestGap = gap; }
     }
     return best;
+  };
+  /** De andra öppna överlagrade mallarnas objekt, bara för läsning. id får suffixet @index (mallens index i docs()). */
+  const overlayItems = () => {
+    const out = [];
+    state.docs.forEach((d, di) => {
+      if (di === state.active || d.tpl?.kind !== 'overlay') return;
+      const name = d.name || d.fileName || `mall ${di}`;
+      const mk = (kind, view, path, parent) => { const it = { id: `${kind}:${path.join('.')}@${di}`, kind, view, node: view.node, path, parent, children: [], doc: name }; parent?.children.push(it); out.push(it); return it; };
+      const fr = d.tpl.overlayFrame, f = mk('frame', fr, [0], null);
+      fr.windows.forEach((w, wi) => { const wv = mk('window', w, [0, wi], f); w.fields.forEach((fl, li) => mk('field', fl, [0, wi, li], wv)); });
+    });
+    return out;
   };
   const geomOf = (it) => { const g = realGeom(it); return { x: g.x, y: g.y, width: g.w, height: g.h }; };
   /** Kör en ändring och ger varningarna som tillkom (som text, ur warnings()). */
@@ -4310,11 +4322,11 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     info: '() → typ, version, namn, antal ramar/fönster/fält, changed, markering',
     docs: '() → öppna mallar [{index, active, name, kind}]',
     activate: '(index) → byter aktiv mall, ger info()',
-    layout: '({parent, kind, all}?) → alla objekt [{id, type, text, x, y, w, h, size, color}]',
+    layout: '({parent, kind, all, overlays}?) → alla objekt [{id, type, text, x, y, w, h, size, color}]. Överlagrade mallar bara med overlays: true (id slutar på @index, går bara att läsa), NoName bara med all: true',
     find: '({kind, name, table, text, parent}?) → objekt [{id, type, name, prompt, table, x, y, width, height}]',
-    get: '(id) → egenskaper, typsnitt, och för datafält label (ledtexten på samma rad)',
+    get: '(id) → egenskaper, typsnitt, och för datafält label: närmaste synliga fasta text till vänster på samma rad (högst 40 pt bort)',
     measure: '(text, typsnitt | id) → {width, height} i pt',
-    set: '(id, {egenskap: värde}) → get(id) + before {x, y, width, height} + warnings (nya)',
+    set: '(id, {egenskap: värde}) → get(id) plus before {x, y, width, height} och warnings (bara nya). right: högerkant i pt, pad: luft i pt för fast text',
     addField: "(fönsterId, {prompt | type: 'data', name, table, x, y, width, right, ...}) → nya fältet + warnings",
     move: '(id | [id], dx, dy) → [{id, x, y, before, warnings (nya)}], ett ångra-steg',
     resize: '(id, bredd, höjd) → objektet',
@@ -4323,17 +4335,19 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     copy: '(id | [id]) → urklippsdata för paste()',
     paste: '(data, målId?) → de nya objekten',
     reorder: "(id, 'first' | 'last') → markeringen",
-    batch: '(() => {...}) → fn:s värde; allt blir ett ångra-steg, fel rullar tillbaka allt',
+    batch: '(fn) → fn:s värde. Alla ändringar i fn blir ett ångra-steg, ett fel rullar tillbaka allt',
     apply: "([['set', id, {...}], ['move', id, 0, 10]]) → svaren; ett ångra-steg",
     snapshot: '(namn?) → {id, name, at}; ändrar inte mallen',
     snapshots: '() → [{id, name, at, current}]',
-    restore: '(id | namn) → info(); går att ångra',
+    restore: "(id | namn | 'original') → info(); går att ångra",
+    forget: '(id | namn) → snapshots(); tar bort en sparad version',
+    diff: "('original' | id)? → ändrade rader [{line, original, current}]",
     undo: '() → info()', redo: '() → info()',
     changed: '() → true om mallen skiljer sig från originalet',
-    warnings: '() → varningar som text',
+    warnings: '() → varningar som text. Överlapp jämförs bara mellan fält i samma fönster; skrollfönster på samma plats och NoName räknas inte. Upplysningar börjar med Upplysning:',
     template: '() → mallens rtpl-text',
     selection: '() → markerade id', select: '(id | [id]) → markeringen',
-    preview: '(på = true) → läget', mode: "('design' | 'preview' | 'code')? → läget",
+    preview: '(på, standard true) → läget', mode: "('design' | 'preview' | 'code')? → läget",
     open: '(text, {fileName}?) → info(); ersätter utan att fråga', openOverlay: '(text, namn) → info()',
     sql: '({name, pgm, foretagKod, sprakkod}) → UPDATE-text som slutar med ROLLBACK',
   };
@@ -4346,7 +4360,7 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     const line = ([k, label, t, extra = {}]) => `${k} (${TYPE[t]}${codes(k, extra)}${PT.has(k) ? ', pt' : extra.unit ? ', ' + extra.unit : ''}${extra.min !== undefined ? ', minst ' + extra.min : ''}) ${label}`;
     const font = 'Typsnitt: face (text), size (tal, pt), bold, italic, underline (ja/nej), color (#rrggbb).';
     const kinds = {
-      text: ['Fast text (fieldType 0)', fieldProps(fake(FieldType.FixedText)), 'Alias: width, height (tal, pt) = length och isLinked, som för fast text är bredd och höjd i pt. right (tal, pt): högerkant. Utan width blir bredden textens uppmätta bredd, så texten slutar där.'],
+      text: ['Fast text (fieldType 0)', fieldProps(fake(FieldType.FixedText)), 'Alias: width och height (tal, pt) motsvarar length och isLinked, som för fast text är bredd och höjd i pt. right (tal, pt): högerkant. Utan width blir bredden textens uppmätta bredd, så texten slutar där. pad (tal, pt) lägger till luft.'],
       data: ['Datafält (fieldType 1)', fieldProps(fake(FieldType.Data)), 'Alias: width (tal, pt) räknas om till length i hela tecken, så bredden avrundas (33 pt kan bli 35). height går inte: höjden följer size. right (tal, pt): högerkant.'],
       bitmap: ['Bitmapp (fieldType 2)', fieldProps(fake(FieldType.Bitmap)), 'width och height går inte: storleken kommer från bildfilen och skalan.'],
       window: ['Fönster', WINDOW_PROPS, 'right (tal, pt): högerkant, flyttar x.'], frame: ['Ram', FRAME_PROPS, 'right (tal, pt): högerkant, flyttar x.'], header: ['Mallhuvud (id header)', HEADER_PROPS, ''],
@@ -4386,22 +4400,25 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     const isField = it?.kind === 'field';
     const entries = Object.entries(values);
     if (it && 'right' in values && 'x' in values) throw new Error('Ange antingen x eller right, inte båda.');
+    if ('pad' in values && !(it && 'right' in values)) throw new Error('pad gäller bara tillsammans med right.');
+    const pad = 'pad' in values ? num('pad', values.pad, 0) : 0;
     const rank = ([k]) => (it && FONT_KEYS.has(k) ? 0 : k === 'fieldType' ? 1 : isField && (k === 'width' || k === 'height') ? 3 : k === 'right' ? 4 : 2);
     entries.sort((a, b) => rank(a) - rank(b));
     for (const [k, val] of entries) {
       if (it && FONT_KEYS.has(k)) { setFont(view.font, k, val); continue; }
       const list = it ? propList(it) : HEADER_PROPS;
       if (isField && (k === 'width' || k === 'height')) { setFieldSize(it, k, val); continue; }
+      if (k === 'pad') continue;
       if (it && k === 'right') {
         // Högerkanten. Fast text ritas alltid vänsterställd, så utan width/length sätts bredden till textens
         // uppmätta bredd: då slutar texten vid right. Annars hamnar objektets högra kant där.
         const r = num(k, val);
-        if (isField && view.isFixedText && !('width' in values) && !('length' in values)) view.set('length', Math.max(1, Math.ceil(textWidth(view.get('prompt'), fontCss(view.font)))));
+        if (isField && view.isFixedText && !('width' in values) && !('length' in values)) view.set('length', Math.max(1, Math.ceil(textWidth(view.get('prompt'), fontCss(view.font)) + pad)));
         moveBy(it, r - realGeom(it).w - view.int('x'), 0);
         continue;
       }
       const p = list.find((x) => x[0] === k);
-      if (!p) throw new Error(`Okänd egenskap ${k}. Giltiga: ${[...list.map((x) => x[0]), ...(isField ? ['width', 'height'] : []), ...(it ? ['right', ...FONT_KEYS] : [])].join(', ')}. Se rtplEditor.help('set').`);
+      if (!p) throw new Error(`Okänd egenskap ${k}. Giltiga: ${[...list.map((x) => x[0]), ...(isField ? ['width', 'height'] : []), ...(it ? ['right', 'pad', ...FONT_KEYS] : [])].join(', ')}. Se rtplEditor.help('set').`);
       if (p[3]?.readonly) throw new Error(`${k} är skrivskyddad: värdet sätts av Jeeves.`);
       const t = p[2];
       if (it && (k === 'x' || k === 'y')) { const n = num(k, val); moveBy(it, k === 'x' ? n - view.int('x') : 0, k === 'y' ? n - view.int('y') : 0); continue; }
@@ -4422,17 +4439,23 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     version: 1,
     /** Översikt. help('set') listar skrivbara egenskaper, help('set', 'text') bara för en objekttyp. */
     help(topic, kind) {
-      if (topic === 'set' || topic === 'addField') return setHelp(kind);
+      if (topic === 'set') return setHelp(kind);
+      if (topic === 'addField') return [
+        `addField${SIGS.addField}`,
+        "Fast text: {prompt, x, y} eller right i stället för x. Bredden blir textens om width saknas.",
+        "Datafält: {type: 'data', name, table, x, y, width}. width i pt räknas om till tecken.",
+        'Typsnittet ärvs från fönstrets sista fält av samma slag. Övriga egenskaper som i set: help(\'set\', \'text\') eller help(\'set\', \'data\').',
+      ].join('\n');
       if (topic === 'api') return Object.entries(SIGS).map(([k, v]) => `${k}${v}`).join('\n');
       if (typeof topic === 'string' && SIGS[topic]) return `${topic}${SIGS[topic]}`;
       if (topic === 'exempel') return [
-        '// Flytta ett datafält och dess ledtext 10 pt ned, se vad som krockar och ångra om det krockar:',
-        "const f = rtplEditor.find({kind: 'field', name: 'forfdat'})[0];",
-        'const g = rtplEditor.get(f.id);              // g.label.id är ledtexten på samma rad',
-        'const r = rtplEditor.move([f.id, g.label.id], 0, 10);   // ett ångra-steg',
-        'r[0].warnings                                // varningar som tillkom, t.ex. överlapp med nästa rad',
-        'if (r[0].warnings.length) rtplEditor.undo();',
-        '// Flera ändringar som ett steg: rtplEditor.batch(() => { rtplEditor.set(id, {y: 180}); rtplEditor.move(id2, 0, 10); })',
+        'Flytta ett datafält och dess ledtext 10 pt ned, se om något krockar och ångra i så fall:',
+        "1. rtplEditor.find({kind: 'field', name: 'forfdat'}) ger fältet; ta dess id.",
+        '2. rtplEditor.get(id).label.id är ledtexten på samma rad.',
+        '3. rtplEditor.move([id, labelId], 0, 10) flyttar båda i ett ångra-steg.',
+        '4. Svarets warnings listar det som tillkom, t.ex. överlapp med nästa rad.',
+        '5. rtplEditor.undo() ångrar. rtplEditor.diff() visar vad som skiljer mot originalet, restore(\'original\') går tillbaka.',
+        "Flera rader på en gång: rtplEditor.apply([['move', [id1, id2], 0, 10], ['move', [id3, id4], 0, 10]]) är ett ångra-steg.",
       ].join('\n');
       if (topic === 'format') return [
         'Det formatet inte kan:',
@@ -4442,12 +4465,12 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
         '- En rundad ruta ritas med en tom fast text med ram: addField(fönsterId, {prompt: \'\', x, y, width, height, frameType: 2, cornerDiameter: 8}).',
         '- Två fasta texter med samma text i ett fönster går bra. "Duplicated field detected" gäller bara samma fältobjekt två gånger.',
       ].join('\n');
-      if (topic !== undefined) throw new Error("Ämnen: help(), help('api'), help('<metod>'), help('exempel'), help('set'), help('set', 'text'|'data'|'bitmap'|'window'|'frame'|'header'), help('format').");
+      if (topic !== undefined) throw new Error("Ämnen: help(), help('api'), help('<metod>'), help('exempel'), help('set'), help('set', 'text' | 'data' | 'bitmap' | 'window' | 'frame' | 'header'), help('format').");
       return `rtplEditor ${api.version}: mått i pt. Id: window:0.2, field:0.2.5, header.
 Arbetsgång: info() → layout() eller find() → get(id) → set(id, {...}) → changed() → preview(true) → sql({name, pgm, foretagKod, sprakkod}).
 Läser bara: info, docs (öppna mallar), layout, find, get, measure, selection, snapshots, template, changed, warnings.
 Ändrar mallen (ångra med undo): set, addField(fönsterId, {...}), move(id, dx, dy), resize, duplicate, remove, paste, reorder, restore. set och move ger before och nya warnings.
-Ett ångra-steg: batch(() => {...}) eller apply([['set', id, {...}]]); fel rullar tillbaka allt. snapshot(namn), restore(id).
+Ett ångra-steg: batch(fn) eller apply([['set', id, {...}]]); fel rullar tillbaka allt. snapshot, restore, diff.
 addField('window:0.1', {prompt: 'Tack!', x: 40, y: 760}) ger fast text, {type: 'data', name, table} datafält.
 Mer: help('api') alla metoder, help('move') en, help('exempel'), help('set'), help('format'). Fält tar width/height i pt och right (högerkant); datafält i tecken, så bredden avrundas.
 open(text) ersätter utan fråga. sql() ger bara text, med ROLLBACK.`;
@@ -4626,13 +4649,15 @@ open(text) ersätter utan fråga. sql() ger bara text, med ROLLBACK.`;
      * Alla objekt i ett anrop: id, typ, text, läge, storlek, typsnittsstorlek och färg. Valfritt {parent, kind}.
      * NoName-platshållare tas med bara med {all: true}.
      */
-    layout({ parent, kind, all = false } = {}) {
+    layout({ parent, kind, all = false, overlays = false } = {}) {
       need();
-      return state.items.filter((it) => (all || !isPlaceholder(it)) && (!kind || it.kind === kind) && (!parent || it.parent?.id === parent || it.parent?.parent?.id === parent)).map((it) => {
+      const extra = overlays ? overlayItems() : [];
+      return [...state.items, ...extra].filter((it) => (all || !isPlaceholder(it)) && (!kind || it.kind === kind) && (!parent || it.parent?.id === parent || it.parent?.parent?.id === parent)).map((it) => {
         const v = it.view, g = realGeom(it);
         const o = { id: it.id, type: kindSv(it), text: it.kind === 'field' && !v.isFixedText ? `${val(v, 'table')}.${val(v, 'name')}` : it.kind === 'field' ? val(v, 'prompt') : val(v, 'name'), x: g.x, y: g.y, w: g.w, h: g.h };
         if (it.kind !== 'frame') { const f = fontCss(v.font); Object.assign(o, { size: f.size, color: f.color }); if (f.bold) o.bold = true; }
         if (isHidden(it)) o.hidden = true;
+        if (it.doc !== undefined) o.overlay = it.doc;
         return o;
       });
     },
@@ -4695,10 +4720,29 @@ open(text) ersätter utan fråga. sql() ger bara text, med ROLLBACK.`;
     /** Går tillbaka till en sparad version som ett ångra-steg. Ändrar inte vad Original jämförs med. */
     restore(id) {
       need();
-      const snap = state.snaps.find((x) => x.id === id || (x.name && x.name === id));
-      if (!snap) throw new Error(`Ingen sparad version ${id}. Finns: ${state.snaps.map((x) => x.id + (x.name ? ` (${x.name})` : '')).join(', ') || 'inga, spara med snapshot()'}.`);
+      const snap = id === 'original' ? { text: state.original } : state.snaps.find((x) => x.id === id || (x.name && x.name === id));
+      if (!snap) throw new Error(`Ingen sparad version ${id}. Finns: ${state.snaps.map((x) => x.id + (x.name ? ` (${x.name})` : '')).join(', ') || 'inga, spara med snapshot()'}. restore('original') går alltid.`);
       if (snap.text !== state.tpl.serialize()) edit(() => { state.tpl = parseTemplate(snap.text); }, true);
       return api.info();
+    },
+    /** Tar bort en sparad version. Mallen ändras inte. */
+    forget(id) {
+      need();
+      const i = state.snaps.findIndex((x) => x.id === id || (x.name && x.name === id));
+      if (i < 0) throw new Error(`Ingen sparad version ${id}.`);
+      state.snaps.splice(i, 1);
+      return api.snapshots();
+    },
+    /**
+     * Raderna som skiljer mot originalet (eller en sparad version): [{line, original, current}], line räknas från 1
+     * i nuvarande text (i originalet för borttagna rader). Tom lista när mallen är oförändrad.
+     */
+    diff(against = 'original') {
+      need();
+      const base = against === 'original' ? state.original : state.snaps.find((x) => x.id === against || (x.name && x.name === against))?.text;
+      if (base == null) throw new Error(`Ingen sparad version ${against}. Ange 'original' eller ett id från snapshots().`);
+      const a = base.split(/\r?\n/), b = state.tpl.serialize().split(/\r?\n/);
+      return diffLines(a, b).filter((r) => r[0] !== 'eq').map(([op, i, j]) => ({ line: (j >= 0 ? j : i) + 1, original: i >= 0 ? a[i] : null, current: j >= 0 ? b[j] : null }));
     },
     /** Mallen som text, klar att spara i kolumnen template. */
     template: () => (need(), state.tpl.serialize()),

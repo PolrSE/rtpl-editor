@@ -637,6 +637,47 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     assert.equal(await ed('template'), faktura.text);
   });
 
+  test('agentstöd 2: hjälp utan likhetstecken, addField-hjälp, ledtext, original, diff, overlays, pad', async () => {
+    const topics: any[][] = [[], ['api'], ['exempel'], ['format'], ['addField'], ['set'], ['set', 'text'], ['set', 'data'], ['move'], ['batch']];
+    for (const t of topics) assert.ok(!(await ed<string>('help', ...t)).includes('='), `help(${t.join(', ')}) utan =`);
+    const af = await ed<string>('help', 'addField');
+    assert.ok(af.length < 600 && af.startsWith('addField('), af);
+
+    await open(faktura.text);
+    const ik = (await ed<any[]>('find', { kind: 'field', name: 'intern_kontroll' }))[0];
+    assert.equal((await ed<any>('get', ik.id)).label, undefined, 'gömt fält får ingen ledtext');
+
+    const f = (await ed<any[]>('find', { kind: 'field', name: 'forfdat' }))[0];
+    await ed('set', f.id, { y: f.y + 1 });
+    const d = await ed<any[]>('diff');
+    assert.equal(d.length, 1);
+    assert.ok(d[0].original && d[0].current && d[0].original !== d[0].current);
+    const snap = await ed<any>('snapshot', 'mellan');
+    await ed('restore', 'original');
+    assert.equal(await ed('template'), faktura.text);
+    assert.deepEqual(await ed('diff'), []);
+    assert.equal((await ed<any[]>('diff', snap.id)).length, 1);
+    await ed('undo');
+    assert.equal((await ed<any[]>('diff')).length, 1, 'restore går att ångra');
+    assert.deepEqual(await ed('forget', snap.id), []);
+    assert.match(await edError('forget', snap.id) ?? '', /Ingen sparad version/);
+
+    const ov = faktura.overlays![0];
+    if ((await ed<any[]>('docs')).length < 2) await ed('openOverlay', ov.text, ov.name);
+    await ed('activate', 0);
+    const plain = await ed<any[]>('layout');
+    const withOv = await ed<any[]>('layout', { overlays: true });
+    const extra = withOv.filter((x) => x.overlay);
+    assert.ok(extra.length > 0 && extra.length === withOv.length - plain.length);
+    assert.ok(extra.every((x) => x.overlay === ov.name && /@\d+$/.test(x.id)));
+
+    const p0 = await ed<any>('addField', 'window:2.0', { prompt: 'Bankgiro', right: 561, y: 775 });
+    const p4 = await ed<any>('addField', 'window:2.0', { prompt: 'Bankgiro', right: 561, y: 785, pad: 4 });
+    assert.equal(p4.width, p0.width + 4);
+    assert.equal(p4.x + p4.width, 561);
+    assert.match(await edError('set', p0.id, { pad: 2 }) ?? '', /pad gäller bara tillsammans med right/);
+  });
+
   test('set: width och height är alias för length och isLinked på fast text', async () => {
     await open(faktura.text);
     const fx = (await ed<any[]>('find', { kind: 'field' })).find((f) => f.type === 'fast text');
@@ -652,7 +693,7 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
 
   test("help('set') listar skrivbara egenskaper per objekttyp", async () => {
     const all = await ed<string>('help', 'set');
-    for (const w of ['Fast text', 'Datafält', 'Fönster', 'Ram', 'Mallhuvud', 'isLinked', 'width, height', 'paperWidth (tal, 0,1 mm, minst 0)', 'frameType (kod: 0 Ingen, 1 Fyrkantig, 2 Rundade hörn)']) assert.ok(all.includes(w), w);
+    for (const w of ['Fast text', 'Datafält', 'Fönster', 'Ram', 'Mallhuvud', 'isLinked', 'width och height', 'paperWidth (tal, 0,1 mm, minst 0)', 'frameType (kod: 0 Ingen, 1 Fyrkantig, 2 Rundade hörn)']) assert.ok(all.includes(w), w);
     assert.ok(!all.includes('paintOff'), 'skrivskyddade utelämnas');
     const text = await ed<string>('help', 'set', 'text');
     assert.ok(text.length < 1000, `help('set', 'text') ska vara kort (${text.length})`);
