@@ -1204,12 +1204,11 @@ function libAttach() {
 function renderLibrary() {
   const lib = library(), names = Object.keys(lib).sort((a, b) => a.localeCompare(b, 'sv'));
   const r = state.tpl ? reportDoc() : null;
-  const rows = names.map((n) => `<tr><td><b>${esc(n)}</b>${r?.tpl.overlays.some((o) => o.toLowerCase() === n.toLowerCase()) ? ' <span class="muted">· används i mallen</span>' : ''}<div class="muted" style="font-size:12px">sparad ${esc(when(lib[n].saved))}</div></td>
-    <td style="text-align:right;white-space:nowrap">${r ? `<button data-lib-add="${esc(n)}">Visa bakom</button> ` : ''}<button data-lib-open="${esc(n)}">Öppna</button> <button data-lib-del="${esc(n)}" title="Ta bort ur biblioteket">Ta bort</button></td></tr>`).join('');
-  $('#library').innerHTML = `<h3 style="margin:18px 0 6px">Bibliotek</h3>
-    <p class="muted" style="margin:0 0 8px;font-size:12px">Överlagrade mallar, t.ex. sidhuvud och sidfot. De sparas när du lägger till en överlagring med namn och visas automatiskt bakom rapportmallar som pekar på dem. Bara i den här webbläsaren.</p>
-    ${rows ? `<table style="width:100%;border-collapse:collapse">${rows}</table>` : '<p class="muted">Biblioteket är tomt.</p>'}
-    <p style="display:flex;gap:6px;margin-top:8px"><button data-lib-export="1"${names.length ? '' : ' disabled'}>Exportera…</button><button data-lib-import="1">Importera…</button><input type="file" id="libFile" accept=".json,.rtpl" multiple hidden></p>`;
+  const rows = names.map((n) => `<div class="hrow"><div class="hmain"><b>${esc(n)}</b><span class="muted">sparad ${esc(when(lib[n].saved))}${r?.tpl.overlays.some((o) => o.toLowerCase() === n.toLowerCase()) ? ' · används i mallen' : ''}</span></div>
+    <div class="hacts">${r ? `<button data-lib-add="${esc(n)}">Visa bakom</button>` : ''}<button data-lib-open="${esc(n)}">Öppna</button><button class="ghost" data-lib-del="${esc(n)}" title="Ta bort ur biblioteket" aria-label="Ta bort ${esc(n)} ur biblioteket">Ta bort</button></div></div>`).join('');
+  $('#library').innerHTML = `<div class="hhead"><h3 class="hh">Bibliotek</h3><span class="hacts"><button class="ghost" data-lib-export="1"${names.length ? '' : ' disabled'}>Exportera…</button><button class="ghost" data-lib-import="1">Importera…</button></span></div>
+    <p class="muted hsub">Överlagrade mallar, t.ex. sidhuvud och sidfot. De sparas när du lägger till en överlagring med namn och visas automatiskt bakom rapportmallar som pekar på dem. Bara i den här webbläsaren.</p>
+    ${rows ? `<div class="hlist">${rows}</div>` : '<p class="muted">Biblioteket är tomt.</p>'}<input type="file" id="libFile" accept=".json,.rtpl" multiple hidden>`;
 }
 function onLibraryClick(e) {
   const b = e.target.closest('button');
@@ -1254,7 +1253,7 @@ function describe(w) {
   const label = first.sql?.name || first.name || (first.fileName || '').replace(/\.rtpl$/i, '');
   const n = docs.length - 1;
   const changed = docs.filter((d) => d.current !== d.original).length;
-  return `${docs.length} mall${docs.length === 1 ? '' : 'ar'}${n > 0 ? ` (varav ${n} överlagring${n === 1 ? '' : 'ar'})` : ''}${changed ? `, ${changed} ändrad${changed === 1 ? '' : 'e'}` : ''}${label ? ' · ' + label : ''}`;
+  return [label, `${docs.length} mall${docs.length === 1 ? '' : 'ar'}${n > 0 ? ` (${n} överlagring${n === 1 ? '' : 'ar'})` : ''}`, changed ? `${changed} ändrad${changed === 1 ? '' : 'e'}` : ''].filter(Boolean).join(' · ');
 }
 const when = (iso) => iso ? new Date(iso).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' }) : '';
 
@@ -1272,12 +1271,13 @@ function saveProject(name) {
 function renderProjects() {
   const ps = listProjects();
   const auto = readJson(AUTO_KEY);
-  const rows = ps.map((p) => `<tr><td><b>${esc(p.name)}</b><div class="muted" style="font-size:12px">${esc(describe(p))} · ${esc(when(p.saved))}</div></td>
-    <td style="text-align:right;white-space:nowrap"><button data-open="${esc(p.name)}">Öppna</button> <button data-del="${esc(p.name)}" title="Ta bort projektet från webbläsaren">Ta bort</button></td></tr>`).join('');
-  const html = `${auto && !state.docs.length ? `<p><button data-open-auto="1" class="primary">Fortsätt där du var</button> <span class="muted">${esc(describe(auto))} · ${esc(when(auto.saved))}</span></p>` : ''}
-    ${rows ? `<table style="width:100%;border-collapse:collapse">${rows}</table>` : '<p class="muted">Inga sparade projekt.</p>'}`;
-  $('#projList').innerHTML = html;
-  $('#recent').innerHTML = (auto || ps.length) ? `<h3 style="margin:16px 0 6px">Projekt</h3>${html}` : '';
+  const rows = ps.map((p) => `<div class="hrow"><div class="hmain"><b>${esc(p.name)}</b><span class="muted">${esc(describe(p))} · ${esc(when(p.saved))}</span></div>
+    <div class="hacts"><button data-open="${esc(p.name)}">Öppna</button><button class="ghost" data-del="${esc(p.name)}" title="Ta bort projektet från webbläsaren" aria-label="Ta bort ${esc(p.name)}">Ta bort</button></div></div>`).join('');
+  const resume = auto && !state.docs.length ? `<button class="resume" data-open-auto="1"><span class="hmain"><b>Fortsätt där du var</b><span class="muted">${esc(describe(auto))} · ${esc(when(auto.saved))}</span></span><span class="go">Fortsätt →</span></button>` : '';
+  const list = rows ? `<div class="hlist">${rows}</div>` : '<p class="muted">Inga sparade projekt.</p>';
+  $('#projList').innerHTML = resume + list;
+  $('#resume').innerHTML = resume;
+  $('#recent').innerHTML = rows ? `<h3 class="hh">Sparade projekt</h3><div class="hlist">${rows}</div>` : '';
   renderLibrary();
 }
 function onProjectClick(e) {
@@ -2394,6 +2394,7 @@ $('#bProj').onclick = openProjects;
 $('#bProjSave').onclick = () => { if (saveProject($('#projNameIn').value)) renderProjects(); };
 $('#projList').addEventListener('click', onProjectClick);
 $('#recent').addEventListener('click', onProjectClick);
+$('#resume').addEventListener('click', onProjectClick);
 
 renderAll();
 renderProjects();
