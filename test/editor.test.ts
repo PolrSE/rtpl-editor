@@ -678,6 +678,24 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     assert.match(await edError('set', p0.id, { pad: 2 }) ?? '', /pad gäller bara tillsammans med right/);
   });
 
+  test('agentstöd 3: layout som text, kort move-svar, förlorade versioner, statustext', async () => {
+    await open(faktura.text);
+    const txt = await ed<string>('layout', { text: true });
+    const rows = await ed<any[]>('layout');
+    assert.equal(txt.split('\n').length, rows.length);
+    assert.match(txt, /"FAKTURA" 380 112 \d+x\d+ 16pt fet/);
+    assert.ok(txt.length < JSON.stringify(rows).length / 2, 'textformen är kortare');
+    const f = (await ed<any[]>('find', { kind: 'field', name: 'forfdat' }))[0];
+    const m = await ed<any[]>('move', f.id, 0, 1);
+    assert.equal(m[0].children, undefined);
+    assert.equal(await page.eval<string>(`document.querySelector('#status').textContent`), 'Ändrad mot originalet');
+    await ed('snapshot', 'a');
+    const info = await ed<any>('open', faktura.text);
+    assert.equal(info.lostSnapshots, 1);
+    assert.equal((await ed<any>('open', faktura.text)).lostSnapshots, undefined);
+    assert.match(await ed<string>('help', 'snapshot'), /lostSnapshots/);
+  });
+
   test('set: width och height är alias för length och isLinked på fast text', async () => {
     await open(faktura.text);
     const fx = (await ed<any[]>('find', { kind: 'field' })).find((f) => f.type === 'fast text');
