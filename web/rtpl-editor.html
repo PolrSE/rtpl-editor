@@ -4216,6 +4216,28 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     if (it.kind === 'field') o.table = val(v, 'table');
     return { ...o, x: g.x, y: g.y, width: g.w, height: g.h, parent: it.parent?.id ?? null, children: it.children.map((c) => c.id) };
   };
+  /**
+   * Ledtexten till ett datafält: närmaste fasta text i samma fönster som står på samma rad (y inom 3 pt)
+   * och slutar till vänster om fältet. Formatet kopplar inte ihop dem, så det är en gissning på läget.
+   */
+  const labelOf = (it) => {
+    if (it.kind !== 'field' || it.view.isFixedText || !it.parent) return null;
+    const g = realGeom(it);
+    let best = null, bestGap = Infinity;
+    for (const f of it.parent.children) {
+      if (!f.view.isFixedText || !f.view.get('prompt').trim() || isHidden(f)) continue;
+      const h = realGeom(f), gap = g.x - (h.x + h.w);
+      if (Math.abs(h.y - g.y) <= 3 && gap >= -2 && gap < bestGap) { best = f; bestGap = gap; }
+    }
+    return best;
+  };
+  const geomOf = (it) => { const g = realGeom(it); return { x: g.x, y: g.y, width: g.w, height: g.h }; };
+  /** Kör en ändring och ger varningarna som tillkom (som text, ur warnings()). */
+  const withNewWarnings = (fn) => {
+    const before = new Set(api.warnings());
+    fn();
+    return api.warnings().filter((w) => !before.has(w));
+  };
   const propList = (it) => it === 'header' ? HEADER_PROPS : it.kind === 'frame' ? FRAME_PROPS : it.kind === 'window' ? WINDOW_PROPS : fieldProps(it.view);
   const viewFor = (id) => (id === 'header' ? (need(), state.tpl.header ?? (() => { throw new Error('En överlagrad mall har inget mallhuvud.'); })()) : item(id).view);
   const readProps = (view, list) => {
@@ -4282,6 +4304,39 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     return out;
   };
   /** Skrivbara egenskaper per objekttyp, ur samma listor som egenskapspanelen och set() använder. */
+  /** En rad per metod: anrop och vad den ger. help('api') listar alla, help('<metod>') en. */
+  const SIGS = {
+    help: "(ämne?) → text. Ämnen: 'api', en metod, 'exempel', 'set', 'format'",
+    info: '() → typ, version, namn, antal ramar/fönster/fält, changed, markering',
+    docs: '() → öppna mallar [{index, active, name, kind}]',
+    activate: '(index) → byter aktiv mall, ger info()',
+    layout: '({parent, kind, all}?) → alla objekt [{id, type, text, x, y, w, h, size, color}]',
+    find: '({kind, name, table, text, parent}?) → objekt [{id, type, name, prompt, table, x, y, width, height}]',
+    get: '(id) → egenskaper, typsnitt, och för datafält label (ledtexten på samma rad)',
+    measure: '(text, typsnitt | id) → {width, height} i pt',
+    set: '(id, {egenskap: värde}) → get(id) + before {x, y, width, height} + warnings (nya)',
+    addField: "(fönsterId, {prompt | type: 'data', name, table, x, y, width, right, ...}) → nya fältet + warnings",
+    move: '(id | [id], dx, dy) → [{id, x, y, before, warnings (nya)}], ett ångra-steg',
+    resize: '(id, bredd, höjd) → objektet',
+    duplicate: '(id, {dx, dy}?) → kopian (standard 12 pt ned)',
+    remove: '(id | [id]) → info()',
+    copy: '(id | [id]) → urklippsdata för paste()',
+    paste: '(data, målId?) → de nya objekten',
+    reorder: "(id, 'first' | 'last') → markeringen",
+    batch: '(() => {...}) → fn:s värde; allt blir ett ångra-steg, fel rullar tillbaka allt',
+    apply: "([['set', id, {...}], ['move', id, 0, 10]]) → svaren; ett ångra-steg",
+    snapshot: '(namn?) → {id, name, at}; ändrar inte mallen',
+    snapshots: '() → [{id, name, at, current}]',
+    restore: '(id | namn) → info(); går att ångra',
+    undo: '() → info()', redo: '() → info()',
+    changed: '() → true om mallen skiljer sig från originalet',
+    warnings: '() → varningar som text',
+    template: '() → mallens rtpl-text',
+    selection: '() → markerade id', select: '(id | [id]) → markeringen',
+    preview: '(på = true) → läget', mode: "('design' | 'preview' | 'code')? → läget",
+    open: '(text, {fileName}?) → info(); ersätter utan att fråga', openOverlay: '(text, namn) → info()',
+    sql: '({name, pgm, foretagKod, sprakkod}) → UPDATE-text som slutar med ROLLBACK',
+  };
   const setHelp = (kind) => {
     const ver = state.tpl?.version ?? 26;
     const fake = (ft) => ({ fieldType: ft, isFixedText: ft === FieldType.FixedText, isBitmap: ft === FieldType.Bitmap, version: ver, bool: () => false, int: () => 0 });
@@ -4291,7 +4346,7 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     const line = ([k, label, t, extra = {}]) => `${k} (${TYPE[t]}${codes(k, extra)}${PT.has(k) ? ', pt' : extra.unit ? ', ' + extra.unit : ''}${extra.min !== undefined ? ', minst ' + extra.min : ''}) ${label}`;
     const font = 'Typsnitt: face (text), size (tal, pt), bold, italic, underline (ja/nej), color (#rrggbb).';
     const kinds = {
-      text: ['Fast text (fieldType 0)', fieldProps(fake(FieldType.FixedText)), 'Alias: width, height (tal, pt) = length och isLinked, som för fast text är bredd och höjd i pt. right (tal, pt): högerkant; utan width blir bredden textens uppmätta bredd, så texten slutar där.'],
+      text: ['Fast text (fieldType 0)', fieldProps(fake(FieldType.FixedText)), 'Alias: width, height (tal, pt) = length och isLinked, som för fast text är bredd och höjd i pt. right (tal, pt): högerkant. Utan width blir bredden textens uppmätta bredd, så texten slutar där.'],
       data: ['Datafält (fieldType 1)', fieldProps(fake(FieldType.Data)), 'Alias: width (tal, pt) räknas om till length i hela tecken, så bredden avrundas (33 pt kan bli 35). height går inte: höjden följer size. right (tal, pt): högerkant.'],
       bitmap: ['Bitmapp (fieldType 2)', fieldProps(fake(FieldType.Bitmap)), 'width och height går inte: storleken kommer från bildfilen och skalan.'],
       window: ['Fönster', WINDOW_PROPS, 'right (tal, pt): högerkant, flyttar x.'], frame: ['Ram', FRAME_PROPS, 'right (tal, pt): högerkant, flyttar x.'], header: ['Mallhuvud (id header)', HEADER_PROPS, ''],
@@ -4301,7 +4356,7 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     const head = kind === undefined ? 'set(id, {egenskap: värde}) och addField(fönsterId, {type, ...}). Typer: tal, kod (heltal), ja/nej (true/false), text. Skrivskyddade utelämnas.\n' : '';
     return head + keys.map((k) => {
       const [title, list, alias] = kinds[k];
-      return [title + ': ' + list.filter((p) => !p[3]?.readonly).map(line).join('; ') + '.', alias, k === 'header' ? '' : font].filter(Boolean).join('\n');
+      return [title + ':', ...list.filter((p) => !p[3]?.readonly).map((p) => '- ' + line(p)), alias, k === 'header' ? '' : font].filter(Boolean).join('\n');
     }).join('\n\n');
   };
   const FIELD_TYPE_NAMES = { text: FieldType.FixedText, 'fast text': FieldType.FixedText, data: FieldType.Data, 'datafält': FieldType.Data, bitmap: FieldType.Bitmap, bitmapp: FieldType.Bitmap };
@@ -4368,6 +4423,17 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     /** Översikt. help('set') listar skrivbara egenskaper, help('set', 'text') bara för en objekttyp. */
     help(topic, kind) {
       if (topic === 'set' || topic === 'addField') return setHelp(kind);
+      if (topic === 'api') return Object.entries(SIGS).map(([k, v]) => `${k}${v}`).join('\n');
+      if (typeof topic === 'string' && SIGS[topic]) return `${topic}${SIGS[topic]}`;
+      if (topic === 'exempel') return [
+        '// Flytta ett datafält och dess ledtext 10 pt ned, se vad som krockar och ångra om det krockar:',
+        "const f = rtplEditor.find({kind: 'field', name: 'forfdat'})[0];",
+        'const g = rtplEditor.get(f.id);              // g.label.id är ledtexten på samma rad',
+        'const r = rtplEditor.move([f.id, g.label.id], 0, 10);   // ett ångra-steg',
+        'r[0].warnings                                // varningar som tillkom, t.ex. överlapp med nästa rad',
+        'if (r[0].warnings.length) rtplEditor.undo();',
+        '// Flera ändringar som ett steg: rtplEditor.batch(() => { rtplEditor.set(id, {y: 180}); rtplEditor.move(id2, 0, 10); })',
+      ].join('\n');
       if (topic === 'format') return [
         'Det formatet inte kan:',
         '- Ingen bakgrundsfyllning. Ett objekt har bara ram: frameType (0 ingen, 1 rak, 2 rundad), penSize och cornerDiameter.',
@@ -4376,15 +4442,15 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
         '- En rundad ruta ritas med en tom fast text med ram: addField(fönsterId, {prompt: \'\', x, y, width, height, frameType: 2, cornerDiameter: 8}).',
         '- Två fasta texter med samma text i ett fönster går bra. "Duplicated field detected" gäller bara samma fältobjekt två gånger.',
       ].join('\n');
-      if (topic !== undefined) throw new Error("Ämnen: help(), help('set'), help('set', 'text'|'data'|'bitmap'|'window'|'frame'|'header'), help('format').");
+      if (topic !== undefined) throw new Error("Ämnen: help(), help('api'), help('<metod>'), help('exempel'), help('set'), help('set', 'text'|'data'|'bitmap'|'window'|'frame'|'header'), help('format').");
       return `rtplEditor ${api.version}: mått i pt. Id: window:0.2, field:0.2.5, header.
 Arbetsgång: info() → layout() eller find() → get(id) → set(id, {...}) → changed() → preview(true) → sql({name, pgm, foretagKod, sprakkod}).
-Läser bara: info, docs (öppna mallar), layout, find, get, measure(text, font), selection, snapshots, template, changed, warnings.
-Ändrar mallen (ångra med undo): set, addField(fönsterId, {...}), move, resize, duplicate, remove, paste, reorder, restore.
-Flera ändringar som ett ångra-steg: batch(() => {...}) eller apply([['set', id, {...}]]). Fel rullar tillbaka allt. snapshot(namn) sparar, restore(id) återställer.
+Läser bara: info, docs (öppna mallar), layout, find, get, measure, selection, snapshots, template, changed, warnings.
+Ändrar mallen (ångra med undo): set, addField(fönsterId, {...}), move(id, dx, dy), resize, duplicate, remove, paste, reorder, restore. set och move ger before och nya warnings.
+Ett ångra-steg: batch(() => {...}) eller apply([['set', id, {...}]]); fel rullar tillbaka allt. snapshot(namn), restore(id).
 addField('window:0.1', {prompt: 'Tack!', x: 40, y: 760}) ger fast text, {type: 'data', name, table} datafält.
-Egenskaper: help('set'). Formatets gränser: help('format'). Fält tar width/height i pt och right (högerkant). Datafält lagras i tecken, så bredden avrundas.
-open(text) ersätter utan att fråga. sql() ger bara text och slutar med ROLLBACK.`;
+Mer: help('api') alla metoder, help('move') en, help('exempel'), help('set'), help('format'). Fält tar width/height i pt och right (högerkant); datafält i tecken, så bredden avrundas.
+open(text) ersätter utan fråga. sql() ger bara text, med ROLLBACK.`;
     },
 
     /** Öppnar en mall (kolumnen template ur rtpl). Ersätter de öppna mallarna utan att fråga. */
@@ -4423,6 +4489,9 @@ open(text) ersätter utan att fråga. sql() ger bara text och slutar med ROLLBAC
       const it = item(id);
       const o = { ...brief(it), props: readProps(it.view, propList(it)) };
       if (it.kind !== 'frame') { const f = fontCss(it.view.font); o.font = { face: f.face, size: f.size, bold: f.bold, italic: f.italic, underline: f.underline, color: f.color }; }
+      const lab = labelOf(it);
+      if (lab) o.label = { id: lab.id, text: lab.view.get('prompt') };
+      if (it.kind === 'field' && it.view.isFixedText) { const fs = (it.parent?.children ?? []).filter((f) => labelOf(f) === it).map((f) => f.id); if (fs.length) o.labelFor = fs; }
       return o;
     },
     /**
@@ -4432,8 +4501,9 @@ open(text) ersätter utan att fråga. sql() ger bara text och slutar med ROLLBAC
     set(id, values) {
       const it = id === 'header' ? null : item(id);
       const view = viewFor(id);
-      edit(() => applyProps(it, view, values));
-      return api.get(id);
+      const before = it ? geomOf(it) : undefined;
+      const warnings = withNewWarnings(() => edit(() => applyProps(it, view, values)));
+      return it ? { ...api.get(id), before, warnings } : api.get(id);
     },
     /**
      * Lägger till ett fält sist i ett fönster och ger det nya fältet (som find()).
@@ -4482,8 +4552,9 @@ open(text) ersätter utan att fråga. sql() ger bara text och slutar med ROLLBAC
     move(idList, dx = 0, dy = 0) {
       const its = ids(idList).map(item);
       const ndx = num('dx', dx), ndy = num('dy', dy);
-      edit(() => its.forEach((it) => moveBy(it, ndx, ndy)));
-      return its.map((it) => brief(state.byId.get(it.id)));
+      const before = its.map(geomOf);
+      const warnings = withNewWarnings(() => edit(() => its.forEach((it) => moveBy(it, ndx, ndy))));
+      return its.map((it, i) => ({ ...brief(state.byId.get(it.id)), before: before[i], warnings }));
     },
     /** Bredd och höjd i pt. Ett datafält har längd i tecken, så bredden räknas om. */
     resize(id, width, height) {
@@ -4652,7 +4723,7 @@ open(text) ersätter utan att fråga. sql() ger bara text och slutar med ROLLBAC
       if (m !== undefined) { if (!['design', 'preview', 'code'].includes(m)) throw new Error("Läget ska vara 'design', 'preview' eller 'code'."); setMode(m); }
       return mode();
     },
-    docs: () => state.docs.map((d, i) => ({ index: i, active: i === state.active, name: (i === state.active ? state.name : d.name) || '', kind: d.tpl.kind === 'overlay' ? 'överlagrad mall' : 'rapportmall' })),
+    docs: () => state.docs.map((d, i) => ({ index: i, active: i === state.active, name: (i === state.active ? state.name || state.fileName : d.name || d.fileName) || '', kind: d.tpl.kind === 'overlay' ? 'överlagrad mall' : 'rapportmall' })),
     activate(i) { noBatch('activate'); if (!state.docs[i]) throw new Error(`Ingen mall med index ${i}.`); activate(i); return api.info(); },
   };
   window.rtplEditor = api;

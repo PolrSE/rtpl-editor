@@ -605,6 +605,38 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     assert.equal((await ed<string[]>('warnings')).length, before);
   });
 
+  test('agentstöd: signaturer, exempel, ledtext, before och nya varningar, docs()-namn', async () => {
+    const api = await ed<string>('help', 'api');
+    for (const m of ['move(', 'set(', 'batch(', 'layout(', 'measure(', 'restore(']) assert.ok(api.includes('\n' + m) || api.startsWith(m), m);
+    assert.match(await ed<string>('help', 'move'), /^move\(id \| \[id\], dx, dy\)/);
+    assert.match(await ed<string>('help', 'exempel'), /undo\(\)/);
+    assert.match(await edError('help', 'nej') ?? '', /help\('api'\)/);
+    const setText = await ed<string>('help', 'set', 'text');
+    assert.ok(!setText.includes('; ') && setText.includes('\n- x (tal, pt'), 'en egenskap per rad');
+
+    await ed('open', faktura.text, { fileName: 'faktura.rtpl' });
+    assert.equal((await ed<any[]>('docs'))[0].name, (await ed<any>('info')).name);
+    assert.ok((await ed<any[]>('docs'))[0].name);
+
+    const f = (await ed<any[]>('find', { kind: 'field', name: 'forfdat' }))[0];
+    const g = await ed<any>('get', f.id);
+    assert.equal(g.label.text, 'Förfallodatum');
+    assert.deepEqual((await ed<any>('get', g.label.id)).labelFor, [f.id]);
+    const r = await ed<any[]>('move', [f.id, g.label.id], 0, 10);
+    assert.equal(r[0].before.y, f.y);
+    assert.equal(r[0].y, f.y + 10);
+    assert.ok(r[0].warnings.some((w: string) => /överlappar/.test(w)), r[0].warnings.join(' | '));
+    await ed('undo');
+    assert.equal(await ed('template'), faktura.text);
+    const s1 = await ed<any>('set', f.id, { y: f.y + 10 });
+    assert.equal(s1.before.y, f.y);
+    assert.ok(s1.warnings.some((w: string) => /forfdat.*överlappar|överlappar.*forfdat/.test(w)), s1.warnings.join(' | '));
+    const s2 = await ed<any>('set', f.id, { y: f.y });
+    assert.deepEqual(s2.warnings, [], 'bara nya varningar');
+    await ed('undo'); await ed('undo');
+    assert.equal(await ed('template'), faktura.text);
+  });
+
   test('set: width och height är alias för length och isLinked på fast text', async () => {
     await open(faktura.text);
     const fx = (await ed<any[]>('find', { kind: 'field' })).find((f) => f.type === 'fast text');
