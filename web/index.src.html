@@ -235,6 +235,8 @@
   .it.inv { opacity: .35; }
   #page.hideInv .it.inv { display: none; }
   .it.sel { outline: 2px solid var(--sel); outline-offset: 0; z-index: 5; }
+  .it.sel.plate { z-index: auto; } /* en markerad platta täcker inte texten ovanpå */
+  #page.preview.bw .it { filter: grayscale(1); } /* svartvit mall: som på papperet */
   .it.overlay { pointer-events: none; opacity: .55; filter: grayscale(1); }
   /* Genomskinligheten bara på ramen, annars multipliceras den per nivå (ram, fönster, fält). */
   .it.overlay .it.overlay { opacity: 1; filter: none; }

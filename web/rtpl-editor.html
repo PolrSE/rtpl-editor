@@ -235,6 +235,8 @@
   .it.inv { opacity: .35; }
   #page.hideInv .it.inv { display: none; }
   .it.sel { outline: 2px solid var(--sel); outline-offset: 0; z-index: 5; }
+  .it.sel.plate { z-index: auto; } /* en markerad platta täcker inte texten ovanpå */
+  #page.preview.bw .it { filter: grayscale(1); } /* svartvit mall: som på papperet */
   .it.overlay { pointer-events: none; opacity: .55; filter: grayscale(1); }
   /* Genomskinligheten bara på ramen, annars multipliceras den per nivå (ram, fönster, fält). */
   .it.overlay .it.overlay { opacity: 1; filter: none; }
@@ -1838,6 +1840,8 @@ function renderItem(it, parentGeom, z, overlay = false, row = 0) {
   if (it.kind === 'field') {
     const f = fontCss(v.font);
     el.classList.add(v.isFixedText ? 'fixed' : v.isBitmap || (preview() && isDataBmp(v)) ? 'bmp' : 'data');
+    // En platta (symboltypsnitt) lyfts inte fram när den markeras, så att texten ovanpå fortfarande syns.
+    if (v.isFixedText && /^(webdings|wingdings[ 23]*|marlett|symbol)$/i.test(f.face.trim())) el.classList.add('plate');
     style += `font:${f.italic ? 'italic ' : ''}${f.bold ? 700 : 400} ${f.size * z}px "${f.face}";color:${v.isFixedText || preview() || f.color.toLowerCase() !== '#000000' ? f.color : ''};`;
     // Datafält med svart text visas blå i designläget så att de skiljer sig från fast text. En annan färg visas som den är,
     // annars försvinner t.ex. vit text på en mörk platta.
@@ -2047,6 +2051,8 @@ function renderPage() {
     page.appendChild(el);
   }
   page.classList.toggle('preview', preview());
+  // En mall som skrivs ut svartvitt (PrinterColor 1) förhandsvisas i gråskala, som på papperet.
+  page.classList.toggle('bw', preview() && (state.tpl.header ?? reportDoc()?.tpl.header)?.int('printerColor') === 1);
   if (preview()) renderFlow(page, z);
   if (!preview()) markWarnings();
   requestAnimationFrame(() => drawRulers());
@@ -2464,7 +2470,8 @@ function libSave(name, text, quiet = false) {
   const lib = library();
   const fresh = !lib[name];
   if (lib[name]?.text === text) return;
-  lib[name] = { text, saved: new Date().toISOString() };
+  // original är texten när posten skapades (eller första gången den ändrades), så att libraryRestore kan gå tillbaka.
+  lib[name] = { text, saved: new Date().toISOString(), original: lib[name]?.original ?? lib[name]?.text ?? text };
   if (writeStorage(LIB_KEY, lib)) { renderLibrary(); if (fresh && !quiet) toast(`${name} är sparad i biblioteket och visas i alla rapportmallar som pekar på den.`); }
 }
 /** Ändringar i en överlagring som finns i biblioteket följer med dit. */
@@ -4443,7 +4450,7 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
   const SIGS = {
     help: "(ämne?, sida?) → text. Ämnen: 'api', en metod, 'exempel', 'set', 'format'. Långa svar delas i sidor: help('api', 2)",
     info: '() → typ, version, namn, antal ramar/fönster/fält, changed, markering, color (färg eller svartvitt i utskrift), rowsPerPage [{frame, rows}]: ungefär hur många rader skrollfönstren får plats med per sida. Utan öppen mall: autosave med changed och example. Mellanversioner autosparas aldrig',
-    docs: '() → öppna mallar [{index, active, name, kind}]',
+    docs: "() → öppna mallar [{index, active, name, kind, library}]. library true: ändringar sparas direkt i biblioteket, se help('library')",
     activate: '(index) → byter aktiv mall, ger info()',
     layout: '({parent, kind, all, overlays, text}?) → alla objekt [{id, type, text, x, y, w, h, size, color}]. Med text true en rad per objekt. Överlagrade mallar med overlays true (id slutar på @index, bara läsa), NoName med all true',
     find: '({kind, name, table, text, parent}?) → objekt [{id, type, name, prompt, table, x, y, width, height}]',
@@ -4458,6 +4465,8 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     move: '(id | [id], dx, dy) → [{id, x, y, before, warnings (nya)}], ett ångra-steg. Inuti batch och apply är warnings tom; läs warnings() efteråt',
     spaceRows: '([[ledtext, fält], [ledtext, fält], ...], step, {start}?) → {rows, warnings}; jämnt radavstånd i ett ångra-steg',
     openExample: "('faktura' | 'plocklista') → info(); ersätter utan att fråga",
+    library: '() → biblioteket [{name, saved, changed}]. En öppen överlagring som finns där (docs() visar library true) sparas tillbaka till biblioteket vid varje ändring och syns i alla mallar som pekar på den',
+    libraryRestore: '(namn) → återställer biblioteksposten till texten när den skapades. Inte när överlagringen är öppen',
     projects: '() → sparade projekt i webbläsaren [{name, saved, summary, current}], senast först',
     saveProject: "(namn?, {overwrite}?) → {name, saved, summary}. Sparar alla öppna mallar. Utan namn det öppna projektet; ett annat befintligt projekt kräver overwrite true",
     openProject: '(namn) → info(); ersätter de öppna mallarna utan att fråga, som open()',
@@ -4482,7 +4491,7 @@ $('#mCmd').addEventListener('mousedown', (e) => { if (e.target.id === 'mCmd') cl
     warnings: "({level: 'warning' | 'info', code, id, text, page}?) → alltid [{level, code, ids, message}]; med text true i stället en rad per varning, i sidor. Koder: page, parent, dup, wide, overlap, shortened (datafält kortare än i originalet), box, fill (text på platta eller linje), shadow, color, general. Överlapp under 1 pt räknas inte. Kontrollen: utanför sidan, ram eller fönster, dubbletter, fält som överlappar i samma fönster och fast text bredare än sitt fält. Skrollfönster på samma plats och NoName räknas inte. Avsiktliga överlapp ger rader som börjar med Upplysning. Färgad text i en svartvit mall ger code color",
     template: '({page}?) → mallens rtpl-text, kapas ofta av verktyg över 1 000 tecken; med page {page, pages, length, text} i bitar om 900 tecken',
     selection: '() → markerade id', select: '(id | [id]) → markeringen',
-    preview: '(på, {rows, data, zoom}?) → läget; med inställningar {preview, rows, zoom}. data: {term: värde eller [värde per rad]}, sparas inte. Förhandsvisningen är skrivskyddad: set, move, addField m.fl. kastar tills preview(false)', mode: "('design' | 'preview' | 'code')? → läget",
+    preview: "(på, {rows, data, zoom}?) → läget; med inställningar {preview, rows, zoom}. zoom är en faktor, 1 = 100 %, eller text som '150%'. En svartvit mall visas i gråskala. data: {term: värde eller [värde per rad]}, sparas inte. Förhandsvisningen är skrivskyddad: set, move, addField m.fl. kastar tills preview(false)", mode: "('design' | 'preview' | 'code')? → läget",
     open: '(text, {fileName}?) → info(); ersätter utan att fråga, och sparade versioner försvinner', openOverlay: '(text, namn) → info()',
     sql: '({name, pgm, foretagKod, sprakkod}) → UPDATE-text som slutar med ROLLBACK',
   };
@@ -5110,7 +5119,13 @@ Fel kastas med förklaring; syns den inte, läs lastError(). Långa svar delas i
           if (data === null || typeof data !== 'object' || Array.isArray(data)) throw new Error("data anges som ett objekt, t.ex. {ftgnamn: 'AB Exempel', artnr: ['100', '200']}.");
           for (const [k, v] of Object.entries(data)) sampleMap.set(k.trim().toLowerCase(), [v].flat().map(String));
         }
-        if (zoom !== undefined) setZoom(num('zoom', zoom, 0.25));
+        if (zoom !== undefined) {
+          // Zoom är en faktor (1 = 100 %). Text som '100%' tas som procent.
+          const pct = typeof zoom === 'string' && /%\s*$/.test(zoom);
+          const zf = pct ? num('zoom', zoom.replace(/%\s*$/, '').trim()) / 100 : num('zoom', zoom);
+          if (zf < 0.25 || zf > 8) throw new Error(`zoom är en faktor mellan 0.25 och 8 (1 = 100 %), eller text som '150%'. Fick ${JSON.stringify(zoom)}.`);
+          setZoom(zf);
+        }
       }
       setMode(on ? 'preview' : 'design');
       if (opts !== undefined) { renderPage(); renderStatus(); return { preview: preview(), rows: +$('#previewRows').value, zoom: state.zoom }; }
@@ -5121,7 +5136,30 @@ Fel kastas med förklaring; syns den inte, läs lastError(). Långa svar delas i
       if (m !== undefined) { if (!['design', 'preview', 'code'].includes(m)) throw new Error("Läget ska vara 'design', 'preview' eller 'code'."); setMode(m); }
       return mode();
     },
-    docs: () => state.docs.map((d, i) => ({ index: i, active: i === state.active, name: (i === state.active ? state.name || state.fileName : d.name || d.fileName) || '', kind: d.tpl.kind === 'overlay' ? 'överlagrad mall' : 'rapportmall' })),
+    docs: () => {
+      const lib = Object.keys(library()).map((n) => n.toLowerCase());
+      return state.docs.map((d, i) => {
+        const name = (i === state.active ? state.name || state.fileName : d.name || d.fileName) || '';
+        const o = { index: i, active: i === state.active, name, kind: d.tpl.kind === 'overlay' ? 'överlagrad mall' : 'rapportmall' };
+        if (d.tpl.kind === 'overlay' && lib.includes(String(i === state.active ? state.name : d.name).toLowerCase())) o.library = true;
+        return o;
+      });
+    },
+    /** Överlagringarna i biblioteket: [{name, saved, changed}]. changed: texten skiljer sig från när posten skapades. */
+    library: () => Object.entries(library()).map(([name, e]) => ({ name, saved: e.saved ?? null, changed: !!e.original && e.original !== e.text })),
+    /** Återställer en biblioteksöverlagring till texten den hade när den skapades. */
+    libraryRestore(name) {
+      noBatch('libraryRestore');
+      const lib = library(), k = Object.keys(lib).find((n) => n.toLowerCase() === String(name ?? '').toLowerCase());
+      if (!k) throw new Error(`Biblioteket har ingen överlagring ${name}. Finns: ${Object.keys(lib).join(', ') || 'inga'}.`);
+      const i = state.docs.findIndex((d, j) => d.tpl.kind === 'overlay' && String(j === state.active ? state.name : d.name).toLowerCase() === k.toLowerCase());
+      if (i >= 0) throw new Error(`${k} är öppen (index ${i}) och skulle sparas tillbaka. Använd activate(${i}) och restore('original') i stället.`);
+      if (!lib[k].original || lib[k].original === lib[k].text) return api.library().find((x) => x.name === k);
+      lib[k] = { text: lib[k].original, saved: new Date().toISOString(), original: lib[k].original };
+      if (!writeStorage(LIB_KEY, lib)) throw new Error('Biblioteket kunde inte sparas: webbläsarens lagring är full.');
+      renderLibrary();
+      return api.library().find((x) => x.name === k);
+    },
     activate(i) { noBatch('activate'); if (!state.docs[i]) throw new Error(`Ingen mall med index ${i}.`); activate(i); return api.info(); },
   };
   // Senaste felet sparas, eftersom vissa webbläsarverktyg visar ett kastat fel som "failed" utan meddelande.

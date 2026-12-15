@@ -938,6 +938,37 @@ describe('editorn i webbläsaren', { skip: browser ? false : 'ingen Chrome/Edge 
     assert.ok((await ed<string>('help')).length < 1000);
   });
 
+  test('biblioteket i API:et, zoom i procent, gråskala, markerad platta', async () => {
+    await ed('openExample', 'faktura');
+    const docs = await ed<any[]>('docs');
+    const ov = docs.find((d) => d.kind === 'överlagrad mall');
+    assert.equal(ov.library, true);
+    const libName = ov.name;
+    assert.match(await ed<string>('help', 'library'), /sparas tillbaka till biblioteket/);
+    await ed('activate', ov.index);
+    const f = (await ed<any[]>('find', { kind: 'field' }))[0];
+    await ed('set', f.id, { x: f.x + 3 });
+    await page.eval('new Promise((r) => setTimeout(r, 600))');
+    assert.equal((await ed<any[]>('library')).find((x) => x.name === libName).changed, true);
+    assert.match(await edError('libraryRestore', libName) ?? '', /är öppen/);
+    await ed('restore', 'original');
+    await page.eval('new Promise((r) => setTimeout(r, 600))');
+    assert.equal((await ed<any[]>('library')).find((x) => x.name === libName).changed, false);
+    await ed('activate', 0);
+
+    assert.equal((await ed<any>('preview', true, { zoom: '150%' })).zoom, 1.5);
+    assert.match(await edError('preview', true, { zoom: 100 }) ?? '', /faktor mellan 0.25 och 8/);
+    assert.equal(await page.eval<boolean>(`document.querySelector('#page').classList.contains('bw')`), (await ed<any>('info')).color === 'svartvitt');
+    await ed('preview', false, { zoom: 1 });
+
+    const w = (await ed<any[]>('find', { kind: 'window' }))[0];
+    const plate = await ed<any>('addField', w.id, { prompt: 'ggg', x: w.x, y: w.y, face: 'Webdings', size: 10 });
+    await ed('select', [plate.id]);
+    const z = await page.eval<string>(`getComputedStyle(document.querySelector('#page [data-id="${plate.id}"]')).zIndex`);
+    assert.equal(z, 'auto');
+    await ed('undo');
+  });
+
   test('set: width och height är alias för length och isLinked på fast text', async () => {
     await open(faktura.text);
     const fx = (await ed<any[]>('find', { kind: 'field' })).find((f) => f.type === 'fast text');
